@@ -505,6 +505,10 @@ def generate_tradingview_csv(percentile_values, first_rs_values):
 
 def rankings():
     """Returns DataFrames with percentile rankings + enriched market data."""
+    # Reload: this module is imported BEFORE rs_data refreshes the cache, so
+    # the import-time copy would always be one run behind.
+    global TICKER_INFO_DICT
+    TICKER_INFO_DICT = read_json(TICKER_INFO_FILE)
     price_data = read_json(PRICE_DATA)
     rows = []
     ranks = []
