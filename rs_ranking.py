@@ -8,6 +8,7 @@
 
 import sys
 import pandas as pd
+from info_cache import FETCHED_KEY, live_market_cap, trusted_value
 import numpy as np
 import json
 import os
@@ -62,6 +63,20 @@ TITLE_AVGVOL10   = "AvgVol10"
 TITLE_AVGVOL30   = "AvgVol30"
 TITLE_AVGVOL50   = "AvgVol50"
 TITLE_REVGROWTH  = "RevenueGrowth"
+# Separate export (output/rs_market_data.csv): the Sheets import of
+# rs_stocks.csv expects exactly 27 columns, so nothing is added there.
+MARKET_DATA_EXTRA_COLUMNS = ["SharesOutstanding", "DaysToCover", "ShortInterestDate", "Info_As_Of"]
+MARKET_DATA_COLUMNS = ["Ticker", "Price", "MarketCap", "Float", "ShortFloatPct",
+                       *MARKET_DATA_EXTRA_COLUMNS]
+
+def market_data_view(stocks, extra):
+    """Market cap / float / short data with units and freshness made explicit."""
+    records = []
+    for _, row in stocks.iterrows():
+        values = extra.get(row[TITLE_TICKER], (None, None, None, None))
+        records.append((row[TITLE_TICKER], row[TITLE_PRICE], row[TITLE_MKTCAP],
+                        row[TITLE_FLOAT], row[TITLE_SHORT], *values))
+    return pd.DataFrame(records, columns=MARKET_DATA_COLUMNS)
 
 if not os.path.exists('output'):
     os.makedirs('output')
@@ -165,12 +180,15 @@ def rs_liquidity_view(stocks, price_data):
     return pd.DataFrame(records, columns=LIQUIDITY_COLUMNS)
 
 
-def safe_info(ticker, field):
-    """Safely retrieve a field from the ticker_info cache."""
+def ticker_info(ticker):
     try:
-        return TICKER_INFO_DICT[ticker]["info"].get(field)
+        return TICKER_INFO_DICT[ticker]["info"]
     except (KeyError, TypeError):
         return None
+
+def safe_info(ticker, field):
+    """Retrieve a field from the ticker_info cache, hiding known-bad v1 values."""
+    return trusted_value(ticker_info(ticker), field)
 
 def pct_from_52wk_high(price, high):
     """% distance from 52-week high. Negative = below high."""
@@ -495,6 +513,7 @@ def rankings():
     stock_rs = {}
     ref = price_data[REFERENCE_TICKER]
     signal_snapshots = {}
+    market_extra = {}
     signal_reference = price_data.get(RS_LINE_REFERENCE_TICKER, {})
     try:
         signal_benchmark = rs_daily_frame(signal_reference.get("candles", []))
@@ -561,9 +580,15 @@ def rankings():
                     rev_growth = safe_info(ticker, "revenueGrowth")
 
                     # Market data from ticker_info cache
-                    mktcap = safe_info(ticker, "marketCap")
+                    # MarketCap = shares outstanding x today's close (not a stale snapshot).
+                    # Float is the real float; ShortFloatPct is a fraction (0.05 = 5%).
+                    mktcap = live_market_cap(ticker_info(ticker), price)
                     flt    = safe_info(ticker, "floatShares")
                     short  = safe_info(ticker, "shortPercentOfFloat")
+                    shares_out = safe_info(ticker, "sharesOutstanding")
+                    dtc        = safe_info(ticker, "shortRatio")
+                    si_date    = safe_info(ticker, "dateShortInterest")
+                    info_asof  = safe_info(ticker, FETCHED_KEY)
                     wk52h  = safe_info(ticker, "fiftyTwoWeekHigh")  # kept for pct calc only
                     pct52h = pct_from_52wk_high(price, wk52h)
 
@@ -584,6 +609,7 @@ def rankings():
                         av10, av30, av50, rev_growth,
                         *(signals[column] for column in RS_SIGNAL_COLUMNS)
                     ))
+                    market_extra[ticker] = (shares_out, dtc, si_date, info_asof)
                     stock_rs[ticker] = rs
 
                     # Industries aggregation
@@ -671,6 +697,9 @@ def rankings():
 
     print(f"✓ rs_stocks_1.csv: {len(df_top)} tickers (Percentile 50-99)")
     print(f"✓ rs_stocks_2.csv: {len(df_bot)} tickers (Percentile 0-49)")
+    market_data_view(df, market_extra).to_csv(
+        os.path.join(DIR, "output", "rs_market_data.csv"), index=False, encoding="utf-8"
+    )
     # Separate liquidity snapshot leaves all original CSV schemas unchanged.
     rs_liquidity_view(df, price_data).to_csv(
         os.path.join(DIR, "output", "rs_liquidity.csv"), index=False, encoding="utf-8"

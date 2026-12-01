@@ -23,6 +23,7 @@ from time import sleep
 
 from datetime import date
 from datetime import datetime
+from info_cache import FETCHED_KEY, info_age_days, merge_info, needs_refresh as cache_needs_refresh
 
 DIR = os.path.dirname(os.path.realpath(__file__))
 
@@ -95,6 +96,12 @@ YFINANCE_EXCHANGE_MAP = {
 
 # Batch size for yfinance bulk downloads — 100 is a sweet spot (speed vs reliability)
 BATCH_SIZE = 100
+
+# ticker_info.json refresh: re-fetch entries older than INFO_MAX_AGE_DAYS, at
+# most INFO_REFRESH_PER_RUN per run (stalest first) so the daily job stays
+# well inside its timeout. New tickers are always fetched and don't count.
+INFO_MAX_AGE_DAYS = int(cfg("INFO_MAX_AGE_DAYS") or 7)
+INFO_REFRESH_PER_RUN = int(cfg("INFO_REFRESH_PER_RUN") or 1000)
 
 # ── Ticker list retrieval ────────────────────────────────────────────────────
 
@@ -385,67 +392,95 @@ def _safe_float(d, key):
     except (TypeError, ValueError, AttributeError):
         return None
 
+def _epoch_to_iso(value):
+    try:
+        return datetime.utcfromtimestamp(int(value)).date().isoformat()
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
 def load_ticker_info(ticker, info_dict):
     """
-    Fetch and cache ticker metadata.
-    Uses fast_info (yfinance 1.x, snake_case) for price/market data — much more reliable.
-    Falls back to .info for sector/industry/float/short which aren't in fast_info.
+    Fetch ticker metadata and merge it into the cache.
+
+    fast_info: market cap, 52-week range, shares OUTSTANDING.
+    .info:     sector/industry, real float, short interest, days to cover.
+    Units: shortPercentOfFloat is a fraction (0.05 = 5%); shortRatio is days
+    to cover. They are stored separately, never as a fallback for each other.
+    infoFetched is only stamped when .info succeeded, so a failed call is
+    retried on a later run and never wipes good cached values (merge_info).
     """
     escaped = escape_ticker(ticker)
     result = {
         "industry": "n/a", "sector": "n/a",
-        "marketCap": None, "floatShares": None,
-        "shortPercentOfFloat": None,
+        "marketCap": None, "sharesOutstanding": None, "floatShares": None,
+        "shortPercentOfFloat": None, "shortRatio": None, "dateShortInterest": None,
         "fiftyTwoWeekHigh": None, "fiftyTwoWeekLow": None,
-        "revenueGrowth": None,
+        "revenueGrowth": None, "exchange": "n/a",
     }
+    info_ok = False
 
     try:
         t = yf.Ticker(escaped)
 
-        # ── fast_info: reliable in yfinance 1.x, camelCase keys ─────────────
         try:
             fi = t.fast_info
-            result["marketCap"]        = _safe_float(fi, "marketCap")
-            result["fiftyTwoWeekHigh"] = _safe_float(fi, "yearHigh")
-            result["fiftyTwoWeekLow"]  = _safe_float(fi, "yearLow")
-            result["floatShares"]      = _safe_float(fi, "shares")
+            result["marketCap"]         = _safe_float(fi, "marketCap")
+            result["fiftyTwoWeekHigh"]  = _safe_float(fi, "yearHigh")
+            result["fiftyTwoWeekLow"]   = _safe_float(fi, "yearLow")
+            result["sharesOutstanding"] = _safe_float(fi, "shares")
         except Exception:
             pass
 
-        # ── .info: uniquement pour sector/industry/short qui ne sont pas dans fast_info ──
         try:
             info_obj = t.info
-            result["industry"]            = get_info_from_dict(info_obj, "industry")
-            result["sector"]              = get_info_from_dict(info_obj, "sector")
-            result["shortPercentOfFloat"] = (
-                _safe_float(info_obj, "shortPercentOfFloat") or
-                _safe_float(info_obj, "shortRatio")
-            )
-            result["revenueGrowth"] = _safe_float(info_obj, "revenueGrowth")
-            # marketCap fallback si fast_info n'a rien retourné
-            if result["marketCap"] is None:
-                result["marketCap"] = _safe_float(info_obj, "marketCap")
-            # Map yfinance exchange code to readable name
-            result["exchange"] = exchange_from_yfinance(info_obj.get("exchange", ""))
+            if info_obj and len(info_obj) > 3:
+                result["industry"]            = get_info_from_dict(info_obj, "industry")
+                result["sector"]              = get_info_from_dict(info_obj, "sector")
+                result["floatShares"]         = _safe_float(info_obj, "floatShares")
+                result["shortPercentOfFloat"] = _safe_float(info_obj, "shortPercentOfFloat")
+                result["shortRatio"]          = _safe_float(info_obj, "shortRatio")
+                result["dateShortInterest"]   = _epoch_to_iso(info_obj.get("dateShortInterest"))
+                result["revenueGrowth"]       = _safe_float(info_obj, "revenueGrowth")
+                if result["sharesOutstanding"] is None:
+                    result["sharesOutstanding"] = _safe_float(info_obj, "sharesOutstanding")
+                if result["marketCap"] is None:
+                    result["marketCap"] = _safe_float(info_obj, "marketCap")
+                result["exchange"] = exchange_from_yfinance(info_obj.get("exchange", ""))
+                info_ok = True
         except Exception:
             pass
 
     except Exception:
         pass
 
-    info_dict[ticker] = {"info": result}
+    old = (info_dict.get(ticker) or {}).get("info")
+    merged = merge_info(old, result)
+    if info_ok:
+        merged[FETCHED_KEY] = date.today().isoformat()
+    elif isinstance(old, dict) and FETCHED_KEY in old:
+        merged[FETCHED_KEY] = old[FETCHED_KEY]   # keep the old stamp: retry later
+    else:
+        merged.pop(FETCHED_KEY, None)
+    info_dict[ticker] = {"info": merged}
+    return info_ok
 
 def needs_refresh(ticker, info_dict):
-    """
-    True if cached entry is missing the new market data fields.
-    Triggers a one-time re-fetch on first run after this update.
-    """
+    """True if the entry is missing, from the old schema, or older than INFO_MAX_AGE_DAYS."""
     try:
         info = info_dict[ticker]["info"]
-        return "marketCap" not in info or "revenueGrowth" not in info or "exchange" not in info
     except (KeyError, TypeError):
         return True
+    return cache_needs_refresh(info, INFO_MAX_AGE_DAYS)
+
+def pick_info_refreshes(tickers):
+    """Stalest cached entries first (old-schema entries count as stalest)."""
+    stale = []
+    for ticker in tickers:
+        if ticker in TICKER_INFO_DICT and needs_refresh(ticker, TICKER_INFO_DICT):
+            age = info_age_days(TICKER_INFO_DICT[ticker].get("info"))
+            stale.append((-1 if age is None else 1, age or 0, ticker))
+    stale.sort(key=lambda item: (item[0], -item[1]))
+    return {ticker for _, _, ticker in stale[:INFO_REFRESH_PER_RUN]}
 
 # ── Core: batch price download from Yahoo ─────────────────────────────────────
 
@@ -553,6 +588,11 @@ def load_prices_from_yahoo(securities, info={}):
     # All securities to process (reference first so it's always available)
     ordered = ([ref_sec] if ref_sec else []) + non_ref
 
+    refresh_today = pick_info_refreshes([s["ticker"] for s in ordered])
+    info_refreshed = info_failed = 0
+    print(f"ticker_info: {len(refresh_today)} stale entries picked for refresh "
+          f"(max {INFO_REFRESH_PER_RUN}, max age {INFO_MAX_AGE_DAYS}d)")
+
     # Build list of (batch_of_securities) chunks
     batches = []
     batch_securities = []
@@ -609,11 +649,15 @@ def load_prices_from_yahoo(securities, info={}):
             enrich_ticker_data(ticker_data, sec)
 
             # Industry / sector / market data info (cached in ticker_info.json)
-            # Re-fetch if missing OR if new fields (marketCap etc.) not yet in cache
-            if original not in TICKER_INFO_DICT or needs_refresh(original, TICKER_INFO_DICT):
+            # New tickers always; stale ones only if picked for this run.
+            if original not in TICKER_INFO_DICT or original in refresh_today:
                 try:
-                    load_ticker_info(original, TICKER_INFO_DICT)
+                    if load_ticker_info(original, TICKER_INFO_DICT):
+                        info_refreshed += 1
+                    else:
+                        info_failed += 1
                 except Exception as e:
+                    info_failed += 1
                     print(f"  Could not load info for {original}: {e}")
 
             try:
@@ -661,6 +705,7 @@ def load_prices_from_yahoo(securities, info={}):
     write_price_history_file(tickers_dict)
     write_ticker_info_file(TICKER_INFO_DICT)
 
+    print(f"ticker_info: {info_refreshed} refreshed, {info_failed} failed (kept old values)")
     total_time = time.time() - global_start
     print(f"\n✓ Done: {len(tickers_dict)} tickers downloaded in {int(total_time // 60)}m {int(total_time % 60)}s")
     if failed_tickers:

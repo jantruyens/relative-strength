@@ -390,7 +390,8 @@ class PublishingIntegrationTests(unittest.TestCase):
     def test_stock_downloader_includes_run_date_with_exclusive_end_api(self):
         source=ast.parse((ROOT/'rs_data.py').read_text(encoding='utf-8-sig'))
         selected=[node for node in source.body if isinstance(node,ast.FunctionDef) and
-                  node.name in ('load_prices_from_yahoo','parse_batch_download','escape_ticker','candles_from_df_row')]
+                  node.name in ('load_prices_from_yahoo','parse_batch_download','escape_ticker','candles_from_df_row',
+                                'pick_info_refreshes')]
         for run_date in [dt.date(2026,11,13),dt.date(2026,11,16),dt.date(2026,12,31)]:
             with self.subTest(run_date=run_date):
                 class FixedDate(dt.date):
@@ -404,6 +405,7 @@ class PublishingIntegrationTests(unittest.TestCase):
                     'yf':types.SimpleNamespace(download=exclusive_download),
                     'TICKER_INFO_DICT':{'SPY':{'info':{'industry':'Index','sector':'Index'}}},
                     'needs_refresh':lambda *args:False,'UNKNOWN':'Unknown',
+                    'info_age_days':lambda *args:None,'INFO_REFRESH_PER_RUN':1000,'INFO_MAX_AGE_DAYS':7,
                     'enrich_ticker_data':lambda out,sec:out.update(universe='NYSE'),
                     'write_price_history_file':lambda *args:None,'write_ticker_info_file':lambda *args:None}
                 exec(compile(ast.Module(body=selected,type_ignores=[]),'<downloader>','exec'),environment)

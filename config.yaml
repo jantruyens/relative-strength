@@ -48,3 +48,10 @@ SETUP_MIN_DOTS: 3
 SETUP_MIN_DAYS_SINCE_DOT: 5
 SETUP_MAX_DAYS_SINCE_DOT: 20
 SETUP_NEAR_PCT: 3
+
+# ticker_info.json refresh (market cap, float, short interest, sector).
+# Entries older than INFO_MAX_AGE_DAYS are re-fetched, at most
+# INFO_REFRESH_PER_RUN per daily run, stalest first. Each refresh is one slow
+# Yahoo .info call (~1-2 s), so 1000 adds roughly 15-30 min to the daily job.
+INFO_MAX_AGE_DAYS: 7
+INFO_REFRESH_PER_RUN: 1000
