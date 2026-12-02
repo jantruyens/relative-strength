@@ -16,6 +16,7 @@ a trait look reliable on its own.
 """
 import json
 import os
+import re
 import sys
 
 import numpy as np
@@ -78,6 +79,10 @@ def traits(t):
     ]
 
 
+def slug(*parts):
+    return re.sub(r"[^a-z0-9]+", "_", "_".join(str(p) for p in parts).lower()).strip("_")
+
+
 def adjusted(sub, rng):
     arr = sub.groupby("ticker")[["winner", "exp_win", "loser", "exp_lose"]].sum().to_numpy(dtype=float)
     k = len(arr)
@@ -123,7 +128,7 @@ def main(path, out_dir):
         sub = t[mask.fillna(False)]
         if len(sub) < 200:
             continue
-        rows.append({"order": order, "group": group, "trait": name, "n": len(sub),
+        rows.append({"key": slug(name), "order": order, "group": group, "trait": name, "n": len(sub),
                      "tickers": sub.ticker.nunique(), **adjusted(sub, rng),
                      "excess_ret": (sub.ret_c - sub.exp_ret).mean()})
     write(out_dir, "traits", rows, "Volatility-adjusted lifts with 95% ticker-bootstrap intervals. "
@@ -136,7 +141,7 @@ def main(path, out_dir):
     for screen, mask in [("Leader", L), ("Leader + 9M EP", L & (t.ep9m_20 >= 1)), ("RS rating 90+", t.rs_rating >= 90)]:
         for ri, regime in enumerate(["SPY above 50 & 200-day", "SPY above 200, below 50", "SPY below 200-day"]):
             sub = t[mask.fillna(False) & (t.regime == regime)]
-            reg_rows.append({"screen": screen, "regime": regime, "order": ri, "n": len(sub),
+            reg_rows.append({"key": slug(screen, regime), "screen": screen, "regime": regime, "order": ri, "n": len(sub),
                              "tickers": sub.ticker.nunique(), "dates": sub.date.nunique(), **adjusted(sub, rng),
                              "excess_ret": (sub.ret_c - sub.exp_ret).mean()})
     write(out_dir, "regime", reg_rows, "Same adjusted lifts, split by where SPY closed vs its 50/200-day averages on the snapshot date.")
@@ -144,7 +149,7 @@ def main(path, out_dir):
     yr_rows = []
     for screen, mask in [("Leader", L), ("Leader + 9M EP", L & (t.ep9m_20 >= 1))]:
         for year, sub in t[mask.fillna(False)].groupby(t.date.dt.year):
-            yr_rows.append({"screen": screen, "year": int(year), "n": len(sub),
+            yr_rows.append({"key": slug(screen, year), "screen": screen, "year": int(year), "n": len(sub),
                             "win_adj": sub.winner.sum() / sub.exp_win.sum(),
                             "lose_adj": sub.loser.sum() / sub.exp_lose.sum()})
     write(out_dir, "by_year", yr_rows, "Adjusted lifts per calendar year (2021 = Jul-Dec, 2026 = Jan-Oct).")
@@ -156,7 +161,7 @@ def main(path, out_dir):
     for group, name, mask in traits(no):
         if group == "Your screens" or name.startswith("RS rating 9"):
             sub = no[mask.fillna(False)]
-            check.append({"trait": name, "n": len(sub), "win_adj": sub.winner.sum() / sub.exp_win.sum(),
+            check.append({"key": slug(name), "trait": name, "n": len(sub), "win_adj": sub.winner.sum() / sub.exp_win.sum(),
                           "lose_adj": sub.loser.sum() / sub.exp_lose.sum()})
     write(out_dir, "nonoverlap", check, "Robustness: only every 4th snapshot (40 trading days apart), so forward windows don't overlap.")
     print(f"tradable {len(t):,} snapshots; wrote {out_dir}")
