@@ -6,6 +6,7 @@ never to main):
   splits.parquet                 long: date, ticker, ratio (Yahoo split events)
   short_interest.parquet         long: FINRA consolidated short interest
   universe.parquet               ticker, name, exchange, sector, industry, shares_out_now
+  shares_history.parquet         SEC dei:EntityCommonStockSharesOutstanding per filing (end, filed)
   manifest.json                  coverage counts, for sanity checks
 
 Point-in-time notes (handled in the feature step, not here):
@@ -187,7 +188,7 @@ def download_short_interest(symbols):
 # ── Current shares outstanding (for approximate historical market cap) ─────
 
 def shares_now(ticker):
-    for wait in (0, 5, 20):
+    for wait in (0, 2):
         time.sleep(wait)
         try:
             value = float(yf.Ticker(ticker).fast_info["shares"])
@@ -199,18 +200,72 @@ def shares_now(ticker):
 
 
 def fetch_shares(tickers):
-    """Yahoo rate-limits quickly: slow pool first, then a slower second pass."""
+    """Current shares (fallback only). One quick pass; Yahoo rate-limits hard."""
     with ThreadPoolExecutor(max_workers=3) as pool:
-        result = dict(zip(tickers, pool.map(shares_now, tickers)))
-    missing = [t for t, v in result.items() if v is None]
-    log(f"shares: first pass {len(tickers) - len(missing)}/{len(tickers)}; second pass for {len(missing)}")
-    if missing:
-        time.sleep(60)
-        for t in missing:
-            result[t] = shares_now(t)
-            time.sleep(0.3)
-    log(f"shares: {sum(v is not None for v in result.values())}/{len(tickers)} known")
-    return [result[t] for t in tickers]
+        result = list(pool.map(shares_now, tickers))
+    log(f"shares now (Yahoo): {sum(v is not None for v in result)}/{len(tickers)}")
+    return result
+
+
+# ── SEC: historical shares outstanding (point in time, with filed date) ────
+
+SEC_UA = {"User-Agent": "relative-strength research jantruyens@users.noreply.github.com",
+          "Accept-Encoding": "gzip, deflate"}
+SEC_CONCEPT = "https://data.sec.gov/api/xbrl/companyconcept/CIK{cik:010d}/dei/EntityCommonStockSharesOutstanding.json"
+
+
+def sec_concept(item, session):
+    ticker, cik = item
+    for attempt in range(4):
+        time.sleep(0.45)                       # 4 workers x ~2/s stays under SEC's 10 req/s
+        try:
+            r = session.get(SEC_CONCEPT.format(cik=cik), timeout=30)
+            if r.status_code == 404:
+                return []
+            if r.status_code in (403, 429, 503):
+                time.sleep(5 * (attempt + 1))
+                continue
+            r.raise_for_status()
+            rows = []
+            for unit_rows in r.json().get("units", {}).values():
+                for u in unit_rows:
+                    rows.append({"ticker": ticker, "cik": cik, "end": u.get("end"), "filed": u.get("filed"),
+                                 "shares": u.get("val"), "form": u.get("form")})
+            return rows
+        except Exception:
+            time.sleep(2 * (attempt + 1))
+    return None
+
+
+def sec_shares_history(tickers):
+    session = requests.Session()
+    session.headers.update(SEC_UA)
+    try:
+        mapping = session.get("https://www.sec.gov/files/company_tickers.json", timeout=60).json()
+    except Exception as e:
+        log(f"SEC ticker map failed: {e}")
+        return pd.DataFrame()
+    cik_of = {v["ticker"].upper(): int(v["cik_str"]) for v in mapping.values()}
+    items = [(t, cik_of[t]) for t in tickers if t in cik_of]
+    log(f"SEC: {len(items)}/{len(tickers)} tickers have a CIK")
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda it: sec_concept(it, session), items))
+    failed = sum(r is None for r in results)
+    rows = [row for r in results if r for row in r]
+    hist = pd.DataFrame(rows)
+    if hist.empty:
+        log(f"SEC: no share history (failed requests: {failed})")
+        return hist
+    hist["end"] = pd.to_datetime(hist["end"], errors="coerce")
+    hist["filed"] = pd.to_datetime(hist["filed"], errors="coerce")
+    hist["shares"] = pd.to_numeric(hist["shares"], errors="coerce")
+    hist = hist.dropna(subset=["end", "filed", "shares"])
+    hist = hist[hist.shares > 0]
+    # Multi-class issuers report one value per class on the same filing: sum them.
+    hist = hist.groupby(["ticker", "cik", "end", "filed", "form"], as_index=False).shares.sum()
+    log(f"SEC: {len(hist)} share records for {hist.ticker.nunique()} tickers "
+        f"({failed} failed requests), {hist.end.min().date()} .. {hist.end.max().date()}")
+    return hist
 
 
 def main():
@@ -245,7 +300,10 @@ def main():
     if not si.empty:
         si.to_parquet(os.path.join(OUT, "short_interest.parquet"), compression="zstd")
 
-    log("shares outstanding (current) via fast_info")
+    sec = sec_shares_history(tickers)
+    if not sec.empty:
+        sec.to_parquet(os.path.join(OUT, "shares_history.parquet"))
+    log("shares outstanding (current) via fast_info, fallback only")
     uni["shares_out_now"] = fetch_shares(tickers)
     uni.to_parquet(os.path.join(OUT, "universe.parquet"))
 
@@ -260,6 +318,8 @@ def main():
         "finra_rows": int(len(si)),
         "finra_dates": int(si.settlement_date.nunique()) if not si.empty else 0,
         "shares_out_known": int(uni.shares_out_now.notna().sum()),
+        "sec_share_records": int(len(sec)),
+        "sec_tickers": int(sec.ticker.nunique()) if not sec.empty else 0,
     }
     json.dump(manifest, open(os.path.join(OUT, "manifest.json"), "w"), indent=2)
     log(json.dumps(manifest))

@@ -38,6 +38,19 @@ def split_factor(splits, dates, tickers):
     return f
 
 
+def factor_at(factor, when, tickers_col):
+    """Split factor of each (date, ticker) pair; NaN where the date is missing."""
+    fac = factor.to_numpy()
+    when = pd.to_datetime(pd.Series(when)).astype("datetime64[ns]").to_numpy()
+    has = ~pd.isna(when)
+    rows = factor.index.searchsorted(when, side="right") - 1
+    cols = factor.columns.get_indexer(tickers_col)
+    out = np.full(len(cols), np.nan)
+    ok = has & (rows >= 0) & (cols >= 0)
+    out[ok] = fac[rows[ok], cols[ok]]
+    return out
+
+
 def pct_rank(frame):
     """Cross-sectional percentile 0-99 per date (like an RS rating)."""
     return (frame.rank(axis=1, pct=True) * 99).round()
@@ -131,6 +144,7 @@ def build(data_dir):
 
     shares_now = uni["shares_out_now"].reindex(tickers).to_numpy(dtype="float64")
     feats["mcap_m_approx"] = feats["close_adj"] * shares_now / 1e6
+    feats["mcap_m_approx"][feats["mcap_m_approx"] > 6_000_000] = np.nan   # > $6T = bad share count
 
     # Labels
     fmax = forward_extreme(close, HORIZON, "max")
@@ -165,16 +179,34 @@ def build(data_dir):
         df = pd.merge_asof(df, si[["public_date", "ticker", "settlement_date", "short_shares",
                                    "days_to_cover", "si_change"]],
                            left_on="date", right_on="public_date", by="ticker", direction="backward")
-        fac = factor.to_numpy()
-        has = df.settlement_date.notna().to_numpy()
-        rows = dates.searchsorted(df.settlement_date.to_numpy(), side="right") - 1
-        cols = tickers.get_indexer(df.ticker)
-        settle_factor = np.full(len(df), np.nan)
-        ok = has & (rows >= 0) & (cols >= 0)
-        settle_factor[ok] = fac[rows[ok], cols[ok]]
+        settle_factor = factor_at(factor, df.settlement_date, df.ticker)
         shares_map = uni["shares_out_now"].reindex(df.ticker).to_numpy(dtype="float64")
         df["si_pct_shares_approx"] = df.short_shares * settle_factor / shares_map
         df["si_age_days"] = (df.date - df.settlement_date).dt.days
+        df = df.drop(columns=["public_date"])
+        df["short_shares_adj"] = df.short_shares * settle_factor
+
+    # Point-in-time shares outstanding from SEC filings (public from the filed date).
+    try:
+        sh = pd.read_parquet(f"{data_dir}/shares_history.parquet")
+    except Exception:
+        sh = pd.DataFrame()
+    if len(sh):
+        sh = sh.copy()
+        sh["public_date"] = (sh.filed + pd.Timedelta(days=1)).astype("datetime64[ns]")
+        sh["end"] = sh["end"].astype("datetime64[ns]")
+        sh = sh.sort_values(["public_date", "end"]).drop_duplicates(["ticker", "public_date"], keep="last")
+        df["date"] = df.date.astype("datetime64[ns]")
+        df = pd.merge_asof(df.sort_values("date"), sh[["public_date", "ticker", "end", "shares"]]
+                           .rename(columns={"end": "shares_end", "shares": "sec_shares"}),
+                           left_on="date", right_on="public_date", by="ticker", direction="backward")
+        stale = (df.date - df.shares_end).dt.days > 200          # no filing in ~2 quarters: don't trust
+        shares_adj = df.sec_shares * factor_at(factor, df.shares_end, df.ticker)
+        shares_adj[stale.to_numpy()] = np.nan
+        df["shares_adj_pit"] = shares_adj
+        df["mcap_m"] = df.close_adj * df.shares_adj_pit / 1e6
+        if "short_shares_adj" in df:
+            df["si_pct_shares"] = df.short_shares_adj / df.shares_adj_pit
         df = df.drop(columns=["public_date"])
 
     df["sector"] = uni["sector"].reindex(df.ticker).to_numpy()
