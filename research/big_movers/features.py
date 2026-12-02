@@ -172,9 +172,11 @@ def build(data_dir):
     # Short interest: latest print that was PUBLIC by the snapshot date.
     if len(si):
         si = si.sort_values("settlement_date").copy()
-        si["public_date"] = si.settlement_date + pd.Timedelta(days=SI_LAG_DAYS)
+        si["settlement_date"] = si.settlement_date.astype("datetime64[ns]")
+        si["public_date"] = (si.settlement_date + pd.Timedelta(days=SI_LAG_DAYS)).astype("datetime64[ns]")
         si["prev_short"] = si.groupby("ticker").short_shares.shift(1)
         si["si_change"] = si.short_shares / si.prev_short - 1
+        df["date"] = df.date.astype("datetime64[ns]")
         df = df.sort_values("date")
         df = pd.merge_asof(df, si[["public_date", "ticker", "settlement_date", "short_shares",
                                    "days_to_cover", "si_change"]],
