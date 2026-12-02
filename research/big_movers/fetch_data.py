@@ -187,10 +187,30 @@ def download_short_interest(symbols):
 # ── Current shares outstanding (for approximate historical market cap) ─────
 
 def shares_now(ticker):
-    try:
-        return float(yf.Ticker(ticker).fast_info["shares"])
-    except Exception:
-        return None
+    for wait in (0, 5, 20):
+        time.sleep(wait)
+        try:
+            value = float(yf.Ticker(ticker).fast_info["shares"])
+            if value > 0:
+                return value
+        except Exception:
+            pass
+    return None
+
+
+def fetch_shares(tickers):
+    """Yahoo rate-limits quickly: slow pool first, then a slower second pass."""
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        result = dict(zip(tickers, pool.map(shares_now, tickers)))
+    missing = [t for t, v in result.items() if v is None]
+    log(f"shares: first pass {len(tickers) - len(missing)}/{len(tickers)}; second pass for {len(missing)}")
+    if missing:
+        time.sleep(60)
+        for t in missing:
+            result[t] = shares_now(t)
+            time.sleep(0.3)
+    log(f"shares: {sum(v is not None for v in result.values())}/{len(tickers)} known")
+    return [result[t] for t in tickers]
 
 
 def main():
@@ -226,8 +246,7 @@ def main():
         si.to_parquet(os.path.join(OUT, "short_interest.parquet"), compression="zstd")
 
     log("shares outstanding (current) via fast_info")
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        uni["shares_out_now"] = list(pool.map(shares_now, tickers))
+    uni["shares_out_now"] = fetch_shares(tickers)
     uni.to_parquet(os.path.join(OUT, "universe.parquet"))
 
     close = pd.read_parquet(os.path.join(OUT, "close.parquet"))
