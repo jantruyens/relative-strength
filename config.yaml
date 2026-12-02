@@ -55,3 +55,12 @@ SETUP_NEAR_PCT: 3
 # Yahoo .info call (~1-2 s), so 1000 adds roughly 15-30 min to the daily job.
 INFO_MAX_AGE_DAYS: 7
 INFO_REFRESH_PER_RUN: 1000
+
+# candidates.py: daily screen from the big-mover study (research/big_movers).
+# SPY > 200-day + 9M EP in 20 sessions + ADR < CAND_MAX_ADR + (leader OR
+# short >= CAND_MIN_SHORT_PCT % of shares with RS >= CAND_MIN_RS_SHORT).
+CAND_MIN_PRICE: 3
+CAND_MIN_DVOL_M: 3
+CAND_MAX_ADR: 10
+CAND_MIN_SHORT_PCT: 10
+CAND_MIN_RS_SHORT: 50

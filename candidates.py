@@ -1,0 +1,221 @@
+#!/usr/bin/env python
+"""Daily candidate screen from the big-mover study (research/big_movers).
+
+Runs after setups.py, reusing data/price_history.json, output/rs_signals.csv
+and output/rs_market_data.csv. One extra download: the latest FINRA short
+interest file (one request). Writes output/candidates.csv.
+
+Screen (tested 2026-12-02, Jul 2021 - Oct 2026; vs stocks of the same
+volatility: 1.29x the 3-ADR runs up within 10 sessions, 0.97x the runs down):
+
+  Market     SPY above its 200-day SMA (column Regime_OK; every row the same)
+  Tradable   price >= CAND_MIN_PRICE, 50-day avg $ volume >= CAND_MIN_DVOL_M
+  Interest   a 9M EP in the last 20 sessions: close >= +4% vs prior close,
+             volume above the prior day and >= 8.9M shares
+  Noise      20-day ADR below CAND_MAX_ADR %
+  Quality    Leader (RS >= 90, blue dot in the last 20 sessions, within 15%
+             of the 52-week high, above a rising 50-day SMA)
+             OR short interest >= CAND_MIN_SHORT_PCT % of shares outstanding
+             with RS >= CAND_MIN_RS_SHORT
+
+The CSV lists every stock that passes the stock conditions, so a failed
+market filter shows as Regime_OK = False with Candidate = False instead of
+an empty file. Not a buy list: the entry is a separate decision.
+"""
+
+import io
+import json
+import os
+import sys
+from datetime import date, timedelta
+
+import numpy as np
+import pandas as pd
+import requests
+import yaml
+
+from setups import blue_dots, daily_frame
+
+DIR = os.path.dirname(os.path.realpath(__file__))
+PRICE_DATA = os.path.join(DIR, "data", "price_history.json")
+RS_SIGNALS = os.path.join(DIR, "output", "rs_signals.csv")
+MARKET_DATA = os.path.join(DIR, "output", "rs_market_data.csv")
+OUTPUT = os.path.join(DIR, "output", "candidates.csv")
+FINRA_URL = "https://cdn.finra.org/equity/otcmarket/biweekly/shrt{d}.csv"
+
+DEFAULTS = {
+    "CAND_MIN_PRICE": 3.0,
+    "CAND_MIN_DVOL_M": 3.0,
+    "CAND_MAX_ADR": 10.0,
+    "CAND_MIN_SHORT_PCT": 10.0,
+    "CAND_MIN_RS_SHORT": 50,
+    "CAND_LEADER_RS": 90,
+    "CAND_LEADER_MAX_FROM_HIGH": 15.0,
+    "CAND_EP_VOLUME": 8_900_000,
+    "CAND_EP_PCT": 4.0,
+}
+
+COLUMNS = [
+    "Ticker", "Candidate", "Branch", "Regime", "Regime_OK", "RS_Rating", "Price",
+    "ADR20", "AvgDollarVol50_M", "EP9M_20D", "Last_EP_Date", "Dots_20D",
+    "Pct_From_52W_High", "Above_Rising_SMA50", "Short_Pct_Shares", "Days_To_Cover",
+    "SI_Settlement", "Sector", "Industry", "As_Of",
+]
+
+
+def load_settings():
+    settings = dict(DEFAULTS)
+    try:
+        with open(os.path.join(DIR, "config.yaml"), "r") as stream:
+            config = yaml.safe_load(stream) or {}
+        for key in DEFAULTS:
+            if config.get(key) is not None:
+                settings[key] = float(config[key])
+    except FileNotFoundError:
+        pass
+    return settings
+
+
+def market_regime(spy):
+    """'Above 50 & 200', 'Above 200, below 50' or 'Below 200' from SPY closes."""
+    close = spy["close"].dropna()
+    if len(close) < 200:
+        return "Unknown", False
+    last, sma50, sma200 = close.iloc[-1], close.tail(50).mean(), close.tail(200).mean()
+    if last < sma200:
+        return "Below 200", False
+    return ("Above 50 & 200" if last >= sma50 else "Above 200, below 50"), True
+
+
+def stock_metrics(frame, benchmark, settings):
+    """Price-based screen inputs for one stock, as of its last bar."""
+    close, high, low, vol = frame["close"], frame["high"], frame["low"], frame["volume"]
+    if close.dropna().empty:
+        return None
+    last = close.iloc[-1]
+    adr = ((high / low - 1) * 100).tail(20).mean()
+    dvol = (close * vol).tail(50).mean() / 1e6
+    hi52 = high.tail(252).max()
+    sma50 = close.rolling(50).mean()
+    rising = bool(len(sma50.dropna()) > 10 and last > sma50.iloc[-1] and sma50.iloc[-1] > sma50.iloc[-11])
+    ep = (close / close.shift(1) - 1 >= settings["CAND_EP_PCT"] / 100) & (vol > vol.shift(1)) & (vol >= settings["CAND_EP_VOLUME"])
+    recent = ep.tail(20)
+    dots, _ = blue_dots(frame, benchmark)
+    return {
+        "Price": round(float(last), 2),
+        "ADR20": round(float(adr), 2) if np.isfinite(adr) else None,
+        "AvgDollarVol50_M": round(float(dvol), 2) if np.isfinite(dvol) else None,
+        "EP9M_20D": int(recent.sum()),
+        "Last_EP_Date": recent[recent].index[-1].date().isoformat() if recent.any() else None,
+        "Dots_20D": int(dots.tail(20).sum()),
+        "Pct_From_52W_High": round(float((last / hi52 - 1) * 100), 2) if hi52 and np.isfinite(hi52) else None,
+        "Above_Rising_SMA50": rising,
+        "As_Of": frame.index[-1].date().isoformat(),
+    }
+
+
+def latest_finra(today=None, days_back=45):
+    """Most recent published FINRA short interest file (settlement mid-month / month end)."""
+    today = today or date.today()
+    session = requests.Session()
+    session.headers["User-Agent"] = "Mozilla/5.0 (relative-strength candidates)"
+    for back in range(days_back):
+        day = today - timedelta(days=back)
+        if day.weekday() >= 5:
+            continue
+        try:
+            r = session.get(FINRA_URL.format(d=day.strftime("%Y%m%d")), timeout=30)
+        except Exception:
+            continue
+        if r.status_code != 200 or len(r.text) < 1000:
+            continue
+        sep = "|" if r.text[:500].count("|") > r.text[:500].count(",") else ","
+        raw = pd.read_csv(io.StringIO(r.text), sep=sep, dtype=str)
+        cols = {c.lower(): c for c in raw.columns}
+        get = lambda name: raw[cols[name.lower()]] if name.lower() in cols else pd.Series(np.nan, index=raw.index)
+        si = pd.DataFrame({
+            "Ticker": get("symbolCode").str.strip(),
+            "short_shares": pd.to_numeric(get("currentShortPositionQuantity"), errors="coerce"),
+            "Days_To_Cover": pd.to_numeric(get("daysToCoverQuantity"), errors="coerce"),
+        }).dropna(subset=["Ticker"]).drop_duplicates("Ticker", keep="last").set_index("Ticker")
+        si["SI_Settlement"] = day.isoformat()
+        print(f"candidates: FINRA short interest settlement {day} ({len(si)} symbols)")
+        return si
+    print("candidates: no FINRA file found; short-interest branch skipped")
+    return pd.DataFrame(columns=["short_shares", "Days_To_Cover", "SI_Settlement"])
+
+
+def screen(price_data, signals, market, short_interest, settings, benchmark_ticker="^GSPC", regime_ticker="SPY"):
+    benchmark = daily_frame(price_data.get(benchmark_ticker, {}).get("candles", []))
+    regime, regime_ok = market_regime(daily_frame(price_data.get(regime_ticker, {}).get("candles", [])))
+    signals = signals.copy()
+    signals["Percentile"] = pd.to_numeric(signals["Percentile"], errors="coerce")
+    shares = pd.to_numeric(market.set_index("Ticker")["SharesOutstanding"], errors="coerce") if len(market) else pd.Series(dtype=float)
+    rows = []
+    for info in signals.to_dict("records"):
+        ticker = info["Ticker"]
+        candles = price_data.get(ticker, {}).get("candles", [])
+        try:
+            m = stock_metrics(daily_frame(candles), benchmark, settings)
+        except Exception as exc:  # one bad series must not sink the screen
+            print(f"candidates: {ticker} skipped ({exc})")
+            continue
+        if not m or m["ADR20"] is None or m["AvgDollarVol50_M"] is None:
+            continue
+        if not (m["Price"] >= settings["CAND_MIN_PRICE"] and m["AvgDollarVol50_M"] >= settings["CAND_MIN_DVOL_M"]
+                and m["EP9M_20D"] >= 1 and m["ADR20"] < settings["CAND_MAX_ADR"]):
+            continue
+        rs = info.get("Percentile")
+        leader = bool(rs is not None and rs >= settings["CAND_LEADER_RS"] and m["Dots_20D"] >= 1
+                      and m["Pct_From_52W_High"] is not None
+                      and m["Pct_From_52W_High"] >= -settings["CAND_LEADER_MAX_FROM_HIGH"]
+                      and m["Above_Rising_SMA50"])
+        short_pct = None
+        if ticker in short_interest.index and ticker in shares.index and shares.get(ticker, 0) > 0:
+            short_pct = round(float(short_interest.at[ticker, "short_shares"] / shares[ticker] * 100), 2)
+        short_ok = bool(short_pct is not None and short_pct >= settings["CAND_MIN_SHORT_PCT"]
+                        and rs is not None and rs >= settings["CAND_MIN_RS_SHORT"])
+        if not (leader or short_ok):
+            continue
+        rows.append({
+            "Ticker": ticker,
+            "Branch": "Leader + short" if leader and short_ok else ("Leader" if leader else "Short"),
+            "Regime": regime, "Regime_OK": regime_ok, "Candidate": regime_ok,
+            "RS_Rating": rs, **m, "Short_Pct_Shares": short_pct,
+            "Days_To_Cover": short_interest["Days_To_Cover"].get(ticker) if ticker in short_interest.index else None,
+            "SI_Settlement": short_interest["SI_Settlement"].get(ticker) if ticker in short_interest.index else None,
+            "Sector": info.get("Sector"), "Industry": info.get("Industry"),
+        })
+    frame = pd.DataFrame(rows, columns=COLUMNS)
+    order = {"Leader + short": 0, "Leader": 1, "Short": 2}
+    if not frame.empty:
+        frame = frame.assign(_b=frame.Branch.map(order)).sort_values(["_b", "RS_Rating"], ascending=[True, False]).drop(columns="_b")
+    return frame.reset_index(drop=True), regime
+
+
+def main():
+    with open(PRICE_DATA, "r", encoding="utf-8") as fp:
+        price_data = json.load(fp)
+    signals = pd.read_csv(RS_SIGNALS, keep_default_na=False, na_values=[""])
+    try:
+        market = pd.read_csv(MARKET_DATA, keep_default_na=False, na_values=[""])
+    except FileNotFoundError:
+        market = pd.DataFrame(columns=["Ticker", "SharesOutstanding"])
+    benchmark, regime_ticker = "^GSPC", "SPY"
+    try:
+        with open(os.path.join(DIR, "config.yaml"), "r") as stream:
+            config = yaml.safe_load(stream) or {}
+        benchmark = config.get("RS_LINE_REFERENCE_TICKER", benchmark)
+        regime_ticker = config.get("REFERENCE_TICKER", regime_ticker)
+    except FileNotFoundError:
+        pass
+    frame, regime = screen(price_data, signals, market, latest_finra(), load_settings(), benchmark, regime_ticker)
+    frame.to_csv(OUTPUT, index=False, encoding="utf-8")
+    print(f"✓ candidates.csv: {len(frame)} stocks pass the stock filters; market: {regime}")
+    if len(frame):
+        print(",".join(frame["Ticker"].astype(str)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

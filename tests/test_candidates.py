@@ -1,0 +1,93 @@
+from pathlib import Path
+import importlib.util
+import sys
+import unittest
+
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+spec = importlib.util.spec_from_file_location('candidates_under_test', ROOT / 'candidates.py')
+cand = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(cand)
+
+SETTINGS = dict(cand.DEFAULTS)
+
+
+def candles(closes, volumes, start='2025-01-01', spread=0.03):
+    dates = pd.bdate_range(start, periods=len(closes))
+    return [{'datetime': d.strftime('%Y-%m-%d'), 'open': c, 'high': c * (1 + spread / 2),
+             'low': c * (1 - spread / 2), 'close': c, 'volume': v}
+            for d, c, v in zip(dates, closes, volumes)]
+
+
+def trending(n=320, ep_at=-5):
+    closes = list(np.linspace(20, 40, n))
+    vols = [2_000_000] * n
+    closes[ep_at] = closes[ep_at - 1] * 1.06          # +6% day
+    for i in range(n + ep_at + 1, n):
+        closes[i] = closes[ep_at] * 1.002 ** (i - (n + ep_at))
+    vols[ep_at] = 12_000_000                           # > 8.9M and > prior day
+    return candles(closes, vols)
+
+
+def flat(n=320, price=100.0):
+    return candles([price] * n, [1_000_000] * n, spread=0.01)
+
+
+def price_data(stock, spy_closes):
+    return {'AAA': {'candles': stock}, '^GSPC': {'candles': flat(len(stock))},
+            'SPY': {'candles': candles(spy_closes, [1] * len(spy_closes), spread=0.01)}}
+
+
+class Regime(unittest.TestCase):
+    def test_states(self):
+        up = cand.daily_frame(candles(list(np.linspace(100, 200, 260)), [1] * 260))
+        self.assertEqual(cand.market_regime(up), ('Above 50 & 200', True))
+        dip = list(np.linspace(100, 200, 250)) + [185] * 10
+        self.assertEqual(cand.market_regime(cand.daily_frame(candles(dip, [1] * 260)))[0], 'Above 200, below 50')
+        down = cand.daily_frame(candles(list(np.linspace(200, 100, 260)), [1] * 260))
+        self.assertEqual(cand.market_regime(down), ('Below 200', False))
+
+
+class Screen(unittest.TestCase):
+    def signals(self, rs):
+        return pd.DataFrame([{'Ticker': 'AAA', 'Percentile': rs, 'Sector': 'Tech', 'Industry': 'Software'}])
+
+    def market(self):
+        return pd.DataFrame([{'Ticker': 'AAA', 'SharesOutstanding': 10_000_000}])
+
+    def run_screen(self, rs, short_shares=None, spy=None):
+        spy = spy or list(np.linspace(100, 200, 320))
+        si = pd.DataFrame({'short_shares': [short_shares], 'Days_To_Cover': [3.0], 'SI_Settlement': ['2026-11-13']},
+                          index=['AAA']) if short_shares else pd.DataFrame(columns=['short_shares', 'Days_To_Cover', 'SI_Settlement'])
+        return cand.screen(price_data(trending(), spy), self.signals(rs), self.market(), si, SETTINGS)
+
+    def test_leader_with_ep_is_candidate(self):
+        frame, regime = self.run_screen(rs=95)
+        self.assertEqual(list(frame.Ticker), ['AAA'])
+        self.assertEqual(frame.Branch[0], 'Leader')
+        self.assertTrue(frame.Candidate[0])
+        self.assertEqual(frame.EP9M_20D[0], 1)
+
+    def test_short_branch_needs_rs_50(self):
+        frame, _ = self.run_screen(rs=60, short_shares=2_000_000)       # 20% of shares
+        self.assertEqual(frame.Branch[0], 'Short')
+        self.assertAlmostEqual(frame.Short_Pct_Shares[0], 20.0)
+        frame, _ = self.run_screen(rs=40, short_shares=2_000_000)
+        self.assertTrue(frame.empty)
+
+    def test_no_quality_no_row(self):
+        frame, _ = self.run_screen(rs=70)
+        self.assertTrue(frame.empty)
+
+    def test_bad_market_keeps_rows_but_not_candidates(self):
+        frame, regime = self.run_screen(rs=95, spy=list(np.linspace(200, 100, 320)))
+        self.assertEqual(regime, 'Below 200')
+        self.assertFalse(frame.Candidate[0])
+        self.assertFalse(frame.Regime_OK[0])
+
+
+if __name__ == '__main__':
+    unittest.main()
