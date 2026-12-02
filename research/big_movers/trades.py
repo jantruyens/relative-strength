@@ -70,7 +70,8 @@ def main(data_dir, snaps_path, out_path):
             out[key + "_out"] = np.where(valid, outcome, -9).reshape(-1)
             out[key + "_days"] = np.where(valid, np.minimum(np.minimum(tgt_day, stop_day), HORIZON), -1).reshape(-1)
     df = pd.DataFrame(out)
-    df = df[df[f"t10_s5_out"] != -9]
+    first = next(c for c in df.columns if c.endswith("_out"))
+    df = df[df[first] != -9]
     snaps["date"] = snaps.date.astype("datetime64[ns]")
     df = snaps.merge(df, on=["date", "ticker"], how="inner")
     df.to_parquet(out_path, compression="zstd")
@@ -81,8 +82,8 @@ def main(data_dir, snaps_path, out_path):
 
 # ── Report: per-screen results for the dashboard ────────────────────────────
 
-def report(snaps_path, trades_path, out_dir):
-    """python trades.py report SNAPSHOTS TRADES OUT_DIR -> OUT_DIR/trades.json"""
+def report(snaps_path, trades_path, out_dir, out_name="trades"):
+    """python trades.py report SNAPSHOTS TRADES OUT_DIR [NAME] -> OUT_DIR/NAME.json"""
     import json
     import os
     t = pd.read_parquet(trades_path)
@@ -123,6 +124,7 @@ def report(snaps_path, trades_path, out_dir):
                              "combo": k, "target": t_, "stop": s_, "n": int(len(x)),
                              "win_rate": float((x[k + "_out"] == 1).mean()),
                              "stop_rate": float((x[k + "_out"] == -1).mean()),
+                             "stop_next_day": float(((x[k + "_out"] == -1) & (x[k + "_days"] == 0)).mean()),
                              "net": float(x[k + "_net"].mean()), "excess": float(exc[m].mean()),
                              "excess_lo": float(np.percentile(ratios, 2.5)),
                              "excess_hi": float(np.percentile(ratios, 97.5))})
@@ -131,12 +133,23 @@ def report(snaps_path, trades_path, out_dir):
             {"label": "Input", "value": "snapshots.parquet (features.py) + trades.parquet (trades.py), research-data built 2026-12-02"},
             {"label": "Note", "value": "Entry at the snapshot close; 20 trading days max; net of 0.7% TOB round trip. "
                                        "excess = mean net return minus stocks of the same volatility and price band."}]
-    json.dump({"rows": rows, "meta": meta}, open(os.path.join(out_dir, "trades.json"), "w"))
+    json.dump({"rows": rows, "meta": meta}, open(os.path.join(out_dir, out_name + ".json"), "w"))
     print(f"wrote {len(rows)} rows")
 
 
+def _grid_from_env():
+    """Optional override, e.g. TARGETS=0.04,0.10,0.20 STOPS=0.01 (the user's 1% stop)."""
+    import os
+    global TARGETS, STOPS
+    if os.environ.get("TARGETS"):
+        TARGETS = [float(v) for v in os.environ["TARGETS"].split(",")]
+    if os.environ.get("STOPS"):
+        STOPS = [float(v) for v in os.environ["STOPS"].split(",")]
+
+
 if __name__ == "__main__":
+    _grid_from_env()
     if sys.argv[1] == "report":
-        report(*sys.argv[2:5])
+        report(*sys.argv[2:6])
     else:
         main(*sys.argv[1:4])
