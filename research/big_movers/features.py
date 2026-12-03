@@ -16,7 +16,7 @@ import sys
 import numpy as np
 import pandas as pd
 
-STEP = 10                  # trading days between snapshots (~biweekly)
+STEP = int(__import__("os").environ.get("STEP", 10))   # trading days between snapshots (default ~biweekly)
 HORIZON = 40               # forward window, trading days (~8 weeks)
 WIN_PCT = 0.50             # winner: max close in window >= +50%
 LOSE_PCT = -0.30           # loser: min close in window <= -30%
@@ -84,8 +84,11 @@ def build(data_dir):
         si = pd.DataFrame(columns=["ticker", "settlement_date", "short_shares", "days_to_cover"])
 
     spy, gspc = close.pop("SPY"), close.pop("^GSPC")
+    # Index/ETF columns (QQQ, ONEQ, ...) are market data, not stocks: keep only the universe.
+    stocks = [c for c in close.columns if c in set(uni.index)]
+    close = close[stocks]
     for frame in (high, low, vol):
-        frame.drop(columns=["SPY", "^GSPC"], inplace=True, errors="ignore")
+        frame.drop(columns=[c for c in frame.columns if c not in set(stocks)], inplace=True)
     keep = spy.notna()
     close, high, low, vol, spy, gspc = (x.loc[keep] for x in (close, high, low, vol, spy, gspc))
     close = close.astype("float64")
