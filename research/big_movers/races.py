@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from breakouts import signal_frames  # noqa: E402
 from launchpads import ma_frames  # noqa: E402
 from marketfilter import screen  # noqa: E402
+from groups import group_scores  # noqa: E402
 
 CODE = open(os.path.abspath(__file__), encoding="utf-8").read()
 TRAIN_END = "2024-12-31"
@@ -37,7 +38,7 @@ DAYS = 20
 RACES = {"sym": (3, 3), "r21": (4, 2)}
 COLS = ["date", "ticker", "price", "dollar_vol_50_m", "adr_20", "rs_rating", "pct_from_52w_high", "above_50",
         "sma50_rising", "dots_20", "ep9m_20", "si_pct_shares_approx", "vol_ratio_5_50", "listed_bars",
-        "spy_above_200"]
+        "spy_above_200", "ret_1m", "ret_3m", "ret_6m", "industry", "sector"]
 
 
 def race(pos, col, entry, adr, A, up_k, dn_k):
@@ -66,6 +67,8 @@ def race(pos, col, entry, adr, A, up_k, dn_k):
 def main(data_dir, snaps_path, out_dir):
     s = pd.read_parquet(snaps_path, columns=COLS)
     s["date"] = s.date.astype("datetime64[ns]")
+    for gcol in ("industry", "sector"):      # same group ranking as groups.py (all stocks, 5+ members)
+        s = s.merge(group_scores(s, gcol).drop(columns="n_groups"), on=["date", gcol], how="left")
     t = s[(s.price >= 3) & (s.dollar_vol_50_m >= 3)].copy().reset_index(drop=True)
     del s
     dates = pd.DatetimeIndex(np.sort(t.date.unique()))
@@ -182,6 +185,24 @@ def main(data_dir, snaps_path, out_dir):
     add("Launchpad", "Launchpad, bunch within 0.5 ADR", lp_tight)
     add("Launchpad", "Launchpad 30-50% off high", lp & hi.between(-0.50, -0.30, inclusive="left"))
     add("Launchpad", "Launchpad, RS 80+, ADR under 7%, SPY above 200", lp & rs80 & (t.adr_20 < 7) & up)
+    ir, sr = t.industry_rank, t.sector_rank
+    top_i, bot_i, mid_i = ir >= 0.8, ir <= 0.2, ir.between(0.2, 0.8, inclusive="neither")
+    add("Group rank", "Top 20% industry", top_i)
+    add("Group rank", "Middle industries", mid_i)
+    add("Group rank", "Bottom 20% industry", bot_i)
+    add("Group rank", "Top 3 sectors", sr >= 0.75)
+    add("Group rank", "Bottom 3 sectors", sr <= 0.25)
+    add("Group rank", "Industry rank up 30+ points in 20 sessions", t.industry_rank_chg >= 0.3)
+    add("Group rank", "Industry breadth: 30%+ of members RS 80+", t.industry_breadth >= 0.3)
+    add("Group rank + stock", "RS 90+, top 20% industry", (t.rs_rating >= 90) & top_i)
+    add("Group rank + stock", "RS 90+, middle industries", (t.rs_rating >= 90) & mid_i)
+    add("Group rank + stock", "RS 90+, bottom 20% industry", (t.rs_rating >= 90) & bot_i)
+    add("Group rank + stock", "Leader, top 20% industry, SPY above 200", leader & top_i & up)
+    add("Group rank + stock", "Leader, other industries, SPY above 200", leader & ~top_i & ir.notna() & up)
+    add("Group rank + stock", "Candidate screen, top 20% industry", scr & top_i)
+    add("Group rank + stock", "Candidate screen, other industries", scr & ~top_i & ir.notna())
+    add("Group rank + stock", "Candidate screen, top 3 sectors", scr & (sr >= 0.75))
+    add("Group rank + stock", "Candidate screen, other sectors", scr & (sr < 0.75))
 
     base = rows[0]
     for row in rows:      # period gains relative to all tradable stocks in the same period (removes the market's own drift)
