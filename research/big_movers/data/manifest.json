@@ -1,0 +1,13 @@
+{
+  "built": "2026-12-03",
+  "universe": 6146,
+  "tickers_with_prices": 6153,
+  "first_date": "2020-05-01",
+  "last_date": "2026-12-02",
+  "split_events": 2346,
+  "finra_rows": 640139,
+  "finra_dates": 133,
+  "shares_out_known": 5837,
+  "sec_share_records": 0,
+  "sec_tickers": 0
+}
