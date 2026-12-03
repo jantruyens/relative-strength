@@ -18,6 +18,14 @@ volatility: 1.29x the 3-ADR runs up within 10 sessions, 0.97x the runs down):
              OR short interest >= CAND_MIN_SHORT_PCT % of shares outstanding
              with RS >= CAND_MIN_RS_SHORT
 
+Entry-zone columns (research/big_movers/pullbacks.py): distance from the close
+to the 21-day EMA and the 8-week EMA in ADR units, the zone it falls in, and
+whether today was a shakeout (low below the 21-day EMA, close above). In the
+study, leaders slightly undercutting the 21-day EMA (0-1 ADR below) made
+1.14x the 3-ADR runs up of volatility-matched stocks, leaders just above it
+1.02x, and the middle zone (1-3 ADR above) 0.96x. Undercuts also bring more
+sharp drops: that is what the stop under the level is for.
+
 The CSV lists every stock that passes the stock conditions, so a failed
 market filter shows as Regime_OK = False with Candidate = False instead of
 an empty file. Not a buy list: the entry is a separate decision.
@@ -60,7 +68,31 @@ COLUMNS = [
     "ADR20", "AvgDollarVol50_M", "EP9M_20D", "Last_EP_Date", "Dots_20D",
     "Pct_From_52W_High", "Above_Rising_SMA50", "Short_Pct_Shares", "Days_To_Cover",
     "SI_Settlement", "Sector", "Industry", "As_Of",
+    "Dist_21EMA_ADR", "Zone_21EMA", "Dist_8wEMA_ADR", "Zone_8wEMA", "Shakeout_21EMA",
 ]
+
+ZONES = [(-np.inf, -1, "Deeper undercut"), (-1, 0, "Slight undercut"), (0, 1, "Near, just above"),
+         (1, 3, "Middle (1-3 ADR above)"), (3, np.inf, "Extended")]
+
+
+def zone(dist):
+    if dist is None or not np.isfinite(dist):
+        return None
+    for lo, hi, name in ZONES:
+        if lo <= dist < hi:
+            return name
+    return None
+
+
+def ema_8_week(close):
+    """8-week EMA on weekly (Friday) closes; the current week uses the latest close."""
+    weeks = close.index.to_period("W-FRI")
+    weekly = close.groupby(weeks).last()
+    if len(weekly) < 9:
+        return np.nan
+    completed = weekly.iloc[:-1].ewm(span=8, adjust=False).mean()
+    alpha = 2 / 9
+    return float(alpha * close.iloc[-1] + (1 - alpha) * completed.iloc[-1])
 
 
 def load_settings():
@@ -101,6 +133,11 @@ def stock_metrics(frame, benchmark, settings):
     ep = (close / close.shift(1) - 1 >= settings["CAND_EP_PCT"] / 100) & (vol > vol.shift(1)) & (vol >= settings["CAND_EP_VOLUME"])
     recent = ep.tail(20)
     dots, _ = blue_dots(frame, benchmark)
+    ema21 = close.ewm(span=21, adjust=False, min_periods=21).mean().iloc[-1]
+    ema8w = ema_8_week(close)
+    adr_frac = adr / 100 if np.isfinite(adr) and adr > 0 else np.nan
+    d21 = (last / ema21 - 1) / adr_frac if np.isfinite(ema21) and np.isfinite(adr_frac) else None
+    d8w = (last / ema8w - 1) / adr_frac if np.isfinite(ema8w) and np.isfinite(adr_frac) else None
     return {
         "Price": round(float(last), 2),
         "ADR20": round(float(adr), 2) if np.isfinite(adr) else None,
@@ -111,6 +148,11 @@ def stock_metrics(frame, benchmark, settings):
         "Pct_From_52W_High": round(float((last / hi52 - 1) * 100), 2) if hi52 and np.isfinite(hi52) else None,
         "Above_Rising_SMA50": rising,
         "As_Of": frame.index[-1].date().isoformat(),
+        "Dist_21EMA_ADR": round(float(d21), 2) if d21 is not None else None,
+        "Zone_21EMA": zone(d21),
+        "Dist_8wEMA_ADR": round(float(d8w), 2) if d8w is not None else None,
+        "Zone_8wEMA": zone(d8w),
+        "Shakeout_21EMA": bool(np.isfinite(ema21) and low.iloc[-1] < ema21 < last),
     }
 
 

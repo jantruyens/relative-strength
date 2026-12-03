@@ -89,5 +89,28 @@ class Screen(unittest.TestCase):
         self.assertFalse(frame.Regime_OK[0])
 
 
+class EntryZone(unittest.TestCase):
+    def test_zones(self):
+        self.assertEqual(cand.zone(-1.5), 'Deeper undercut')
+        self.assertEqual(cand.zone(-0.4), 'Slight undercut')
+        self.assertEqual(cand.zone(0.5), 'Near, just above')
+        self.assertEqual(cand.zone(2.0), 'Middle (1-3 ADR above)')
+        self.assertEqual(cand.zone(4.0), 'Extended')
+        self.assertIsNone(cand.zone(None))
+
+    def test_ema_columns_present(self):
+        frame = cand.daily_frame(trending())
+        bench = cand.daily_frame(flat())
+        m = cand.stock_metrics(frame, bench, SETTINGS)
+        for col in ('Dist_21EMA_ADR', 'Zone_21EMA', 'Dist_8wEMA_ADR', 'Zone_8wEMA', 'Shakeout_21EMA'):
+            self.assertIn(col, m)
+        self.assertGreater(m['Dist_21EMA_ADR'], 0)          # rising stock sits above its EMA
+        self.assertIsInstance(m['Shakeout_21EMA'], bool)
+
+    def test_8_week_ema_uses_latest_close(self):
+        close = pd.Series([10.0] * 60 + [20.0], index=pd.bdate_range('2025-01-01', periods=61))
+        self.assertAlmostEqual(cand.ema_8_week(close), 2 / 9 * 20 + 7 / 9 * 10, places=6)
+
+
 if __name__ == '__main__':
     unittest.main()
