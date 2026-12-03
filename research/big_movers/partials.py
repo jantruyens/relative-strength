@@ -6,8 +6,8 @@ The user's plan: tight stop, sell part of the position into strength, move the
 stop on the rest to breakeven, then let it run. Same entries as stopwidth.py
 (candidate pullbacks within 1 ADR of the 21-day EMA, and all candidates; SPY
 above its 200-day; entry at the signal close). Stop k x ADR below entry.
-At +P R a fraction F is sold; from the next session the stop on the rest is the
-entry price. The rest exits at the stop or the day-20 close. Compared with
+At +P R a fraction F is sold; then either the stop on the rest moves to the
+entry price (from the next session) or stays at the original stop. The rest exits at the stop or the day-20 close. Compared with
 holding the full position to the stop or day 20. Daily bars: a day touching
 both the stop and the partial level counts as a stop; a day entirely below
 the stop fills mid-range. Costs: 0.7% TOB round trip, in R = 0.7% / stop %.
@@ -27,10 +27,12 @@ from stopwidth import COLS, DAYS, TOB, TRAIN_END  # noqa: E402
 
 CODE = open(os.path.abspath(__file__), encoding="utf-8").read()
 STOPS = (0.5, 1.0, 1.5)
-PLANS = [(None, 0.0), (1.0, 0.5), (1.0, 1 / 3), (2.0, 0.5), (2.0, 1 / 3), (3.0, 0.5)]
+PLANS = [(None, 0.0, True), (1.0, 0.5, True), (1.0, 1 / 3, True), (2.0, 0.5, True), (2.0, 1 / 3, True), (3.0, 0.5, True),
+         (1.0, 0.5, False), (1.0, 1 / 3, False), (2.0, 0.5, False), (2.0, 1 / 3, False), (3.0, 0.5, False)]
+# third item: move the stop on the rest to breakeven (True) or keep the original stop (False)
 
 
-def simulate(p, c, e, stop_pct, A, part_r, frac):
+def simulate(p, c, e, stop_pct, A, part_r, frac, to_be=True):
     s0 = e * (1 - stop_pct)
     risk = e - s0
     stop = s0.copy()
@@ -52,7 +54,8 @@ def simulate(p, c, e, stop_pct, A, part_r, frac):
             res[hit] += frac * part_r
             left[hit] -= frac
             sold |= hit
-            stop = np.where(hit, e, stop)          # breakeven from the next session
+            if to_be:
+                stop = np.where(hit, e, stop)      # breakeven from the next session
     last = A["c"][p + DAYS, c]
     rest = ~done
     res[rest] += left[rest] * (last[rest] - e[rest]) / risk[rest]
@@ -88,11 +91,12 @@ def main(data_dir, snaps_path, out_dir):
         for k in STOPS:
             stop_pct = k * a
             cost = TOB / stop_pct
-            for part_r, frac in PLANS:
-                r, sold, be = simulate(p, c, e, stop_pct, A, part_r, frac)
+            for part_r, frac, to_be in PLANS:
+                r, sold, be = simulate(p, c, e, stop_pct, A, part_r, frac, to_be)
                 net = r - cost
-                label = "Hold all" if part_r is None else f"Sell {round(frac * 100)}% at +{part_r:g}R, rest to breakeven"
-                rows.append({"key": f"{order}_{k}_{part_r}_{round(frac, 2)}", "set": name, "stop_adr": k, "plan": label,
+                label = "Hold all" if part_r is None else (f"Sell {round(frac * 100)}% at +{part_r:g}R, "
+                                                          + ("rest to breakeven" if to_be else "keep original stop"))
+                rows.append({"key": f"{order}_{k}_{part_r}_{round(frac, 2)}" + ("" if to_be or part_r is None else "_keep"), "set": name, "stop_adr": k, "plan": label,
                              "n": int(len(r)), "partial_hit": float(sold.mean()), "be_stopped": float(be.mean()),
                              "avg_r": float(r.mean()), "avg_r_net": float(net.mean()),
                              "avg_r_net_train": float(net[train].mean()), "avg_r_net_test": float(net[~train].mean()),
