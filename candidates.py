@@ -39,6 +39,12 @@ Group filter (research/big_movers/groups.py, races.py): industries scored on
 0-100. Bottom 20% industries were the one group rule that held in both
 periods; a top industry added nothing. Industry_Rank_Pct, Bottom20_Industry.
 
+Inside_Day (research/big_movers/tightentry_intraday.py): today's high below
+yesterday's and low above yesterday's. On 1-hour bars (2024-2026), a buy-stop
+above the inside-day high with the stop under its low, cancelled if the low
+broke first, made +0.17R per trade after TOB on candidate stocks, against
++0.08R for buying above yesterday's high (not proven: -0.21R in 2024).
+
 Candidate = SPY above its 200-day AND not in a bottom-20% industry. The CSV
 lists every stock that passes the stock conditions, so a failed market or
 group filter shows as Candidate = False instead of a missing row. Not a buy
@@ -88,6 +94,7 @@ COLUMNS = [
     "Dist_21EMA_ADR", "Zone_21EMA", "Dist_8wEMA_ADR", "Zone_8wEMA", "Shakeout_21EMA",
     "Industry_Rank_Pct", "Bottom20_Industry",
     "Leader_Count", "Leader_Share_Pct", "Leader_Median_Pct", "Leaders_Above_Median",
+    "Inside_Day",
 ]
 
 ZONES = [(-np.inf, -1, "Deeper undercut"), (-1, 0, "Slight undercut"), (0, 1, "Near, just above"),
@@ -172,6 +179,7 @@ def stock_metrics(frame, benchmark, settings):
         "Dist_8wEMA_ADR": round(float(d8w), 2) if d8w is not None else None,
         "Zone_8wEMA": zone(d8w),
         "Shakeout_21EMA": bool(np.isfinite(ema21) and low.iloc[-1] < ema21 < last),
+        "Inside_Day": bool(len(high) > 1 and high.iloc[-1] < high.iloc[-2] and low.iloc[-1] > low.iloc[-2]),
     }
 
 

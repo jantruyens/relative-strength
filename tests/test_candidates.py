@@ -143,3 +143,13 @@ class HealthAndGroups(unittest.TestCase):
         self.assertGreater(ranks['Up'], ranks['Flat'])
         industries['S0'] = 'Tiny'                             # fewer than 5 members: not ranked
         self.assertNotIn('Tiny', cand.industry_ranks(frames, industries))
+
+
+class InsideDay(unittest.TestCase):
+    def test_flag(self):
+        bars = trending()
+        bars[-1] = dict(bars[-1], high=bars[-2]['high'] * 0.999, low=bars[-2]['low'] * 1.001)
+        m = cand.stock_metrics(cand.daily_frame(bars), cand.daily_frame(flat()), SETTINGS)
+        self.assertTrue(m['Inside_Day'])
+        m = cand.stock_metrics(cand.daily_frame(trending()), cand.daily_frame(flat()), SETTINGS)
+        self.assertFalse(m['Inside_Day'])                    # rising stock: higher highs
