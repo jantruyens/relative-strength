@@ -20,7 +20,11 @@ and price band:
   / down by close (fwd_max_40 / fwd_min_40), +50% winners and -30% losers.
 Intervals: block bootstrap over dates (group strength is a date-level
 condition). Train 2021-2024 / test 2025-2026.
-Writes groups.json.
+Leader clusters (O'Neil reads a group move from several leaders at once):
+for each industry and date, count the tradable leaders (RS 90+, blue dot in
+20 sessions, within 15% of the 52-week high, above a rising 50-day). A
+leader with 2+ other leaders in its industry = a cluster.
+Writes groups.json and groups_cluster.json.
 """
 import json
 import os
@@ -148,6 +152,41 @@ def main(data_dir, snaps_path, out_dir):
                                        "Intervals: block bootstrap over dates."}]
     json.dump({"rows": json.loads(pd.DataFrame(rows).to_json(orient="records", double_precision=4)), "meta": meta},
               open(os.path.join(out_dir, "groups.json"), "w"))
+    # Leader clusters
+    d["is_leader"] = leader.astype(int)
+    known = d.industry.notna() & ~d.industry.isin(EXCLUDE)
+    d["ind_leaders"] = d[known].groupby(["date", "industry"]).is_leader.transform("sum")
+    d["others"] = d.ind_leaders - d.is_leader
+    mid_rs = d.rs_rating.between(50, 80)
+    cl = [
+        ("Leaders", "Leader, alone in its industry", leader & (d.others == 0)),
+        ("Leaders", "Leader, 1 other leader in industry", leader & (d.others == 1)),
+        ("Leaders", "Leader, 2+ other leaders (cluster)", leader & (d.others >= 2)),
+        ("Leaders", "Leader, 4+ other leaders", leader & (d.others >= 4)),
+        ("Market", "Cluster leader, SPY above 200-day", leader & (d.others >= 2) & up),
+        ("Market", "Lone leader, SPY above 200-day", leader & (d.others == 0) & up),
+        ("Laggards", "RS 50-80 in an industry with 3+ leaders", mid_rs & ~leader & (d.ind_leaders >= 3)),
+        ("Laggards", "RS 50-80 in an industry without leaders", mid_rs & (d.ind_leaders == 0) & known),
+    ]
+    crow = []
+    for order, (group, name, mask) in enumerate(cl):
+        x = d[mask.fillna(False)]
+        row = {"key": name.lower().replace(" ", "_").replace(",", "").replace("+", "plus").replace("-", "_").replace("(", "").replace(")", ""),
+               "order": order, "group": group, "trait": name, "n": int(len(x)), "tickers": int(x.ticker.nunique()),
+               "dates": int(x.date.nunique())}
+        for period, pm in [("", x.date.notna()), ("_train", x.date <= TRAIN_END), ("_test", x.date > TRAIN_END)]:
+            y = x[pm]
+            for k, c in (("up", "tu"), ("down", "td"), ("up40", "tu40"), ("down40", "td40")):
+                row[f"{k}_adj{period}"] = float(y[c].sum() / y["e_" + c].sum()) if len(y) else None
+        row["up_lo"], row["up_hi"], row["down_lo"], row["down_hi"] = block_boot(x)
+        row["up40_lo"], row["up40_hi"], row["down40_lo"], row["down40_hi"] = block_boot(x, ("tu40", "td40"))
+        row["win50_adj"] = float(x.w50.sum() / x.e_w50.sum())
+        crow.append(row)
+    json.dump({"rows": json.loads(pd.DataFrame(crow).to_json(orient="records", double_precision=4)), "meta": meta},
+              open(os.path.join(out_dir, "groups_cluster.json"), "w"))
+    print(pd.DataFrame(crow)[["trait", "n", "tickers", "up_adj", "up_lo", "up_hi", "down_adj", "up_adj_train", "up_adj_test",
+                              "up40_adj", "up40_lo", "up40_hi", "down40_adj", "up40_adj_train", "up40_adj_test",
+                              "down40_adj_train", "down40_adj_test", "win50_adj"]].round(3).to_string(index=False))
     # Spearman-style check: does industry rank predict at all, within RS buckets?
     d["rs_b"] = pd.cut(d.rs_rating, [-1, 50, 80, 90, 100], labels=["<50", "50-79", "80-89", "90+"])
     d["ind_q"] = pd.cut(d.industry_rank, [0, 0.2, 0.4, 0.6, 0.8, 1.0], labels=["Q1 bottom", "Q2", "Q3", "Q4", "Q5 top"])
