@@ -20,7 +20,7 @@ STEP = int(__import__("os").environ.get("STEP", 10))   # trading days between sn
 HORIZON = 40               # forward window, trading days (~8 weeks)
 WIN_PCT = 0.50             # winner: max close in window >= +50%
 LOSE_PCT = -0.30           # loser: min close in window <= -30%
-FIRST_SNAPSHOT = "2021-07-01"
+FIRST_SNAPSHOT = __import__("os").environ.get("FIRST_SNAPSHOT", "2021-07-01")
 SI_LAG_DAYS = 14           # FINRA publishes ~7 business days after settlement
 EP_VOL = 8_900_000         # "9 million EP"
 
@@ -95,7 +95,8 @@ def build(data_dir):
     tickers, dates = close.columns, close.index
 
     idx = np.arange(len(dates))
-    eligible = (dates >= pd.Timestamp(FIRST_SNAPSHOT)) & (idx < len(dates) - HORIZON)
+    to_end = __import__("os").environ.get("SNAP_TO_END") == "1"   # recent snapshots without forward labels
+    eligible = (dates >= pd.Timestamp(FIRST_SNAPSHOT)) & ((idx < len(dates) - HORIZON) | to_end)
     snaps = dates[eligible][::STEP]
     print(f"{len(tickers)} tickers, {len(dates)} days, {len(snaps)} snapshots "
           f"{snaps[0].date()} .. {snaps[-1].date()}", flush=True)
@@ -160,7 +161,7 @@ def build(data_dir):
     df = pd.DataFrame({k: v.reshape(-1) for k, v in feats.items()})
     df.insert(0, "ticker", np.tile(tickers.to_numpy(), n_s))
     df.insert(0, "date", np.repeat(snaps.to_numpy(), n_t))
-    df = df[df.close_adj.notna() & df.fwd_max_40.notna()].reset_index(drop=True)
+    df = df[df.close_adj.notna() & (df.fwd_max_40.notna() | to_end)].reset_index(drop=True)
 
     # Market regime (same for all tickers on a date)
     spy_sma50 = spy.rolling(50).mean()
