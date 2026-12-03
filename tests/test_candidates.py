@@ -65,25 +65,25 @@ class Screen(unittest.TestCase):
         return cand.screen(price_data(trending(), spy), self.signals(rs), self.market(), si, SETTINGS)
 
     def test_leader_with_ep_is_candidate(self):
-        frame, regime = self.run_screen(rs=95)
+        frame, regime, _ = self.run_screen(rs=95)
         self.assertEqual(list(frame.Ticker), ['AAA'])
         self.assertEqual(frame.Branch[0], 'Leader')
         self.assertTrue(frame.Candidate[0])
         self.assertEqual(frame.EP9M_20D[0], 1)
 
     def test_short_branch_needs_rs_50(self):
-        frame, _ = self.run_screen(rs=60, short_shares=2_000_000)       # 20% of shares
+        frame, _, _ = self.run_screen(rs=60, short_shares=2_000_000)       # 20% of shares
         self.assertEqual(frame.Branch[0], 'Short')
         self.assertAlmostEqual(frame.Short_Pct_Shares[0], 20.0)
-        frame, _ = self.run_screen(rs=40, short_shares=2_000_000)
+        frame, _, _ = self.run_screen(rs=40, short_shares=2_000_000)
         self.assertTrue(frame.empty)
 
     def test_no_quality_no_row(self):
-        frame, _ = self.run_screen(rs=70)
+        frame, _, _ = self.run_screen(rs=70)
         self.assertTrue(frame.empty)
 
     def test_bad_market_keeps_rows_but_not_candidates(self):
-        frame, regime = self.run_screen(rs=95, spy=list(np.linspace(200, 100, 320)))
+        frame, regime, _ = self.run_screen(rs=95, spy=list(np.linspace(200, 100, 320)))
         self.assertEqual(regime, 'Below 200')
         self.assertFalse(frame.Candidate[0])
         self.assertFalse(frame.Regime_OK[0])
@@ -114,3 +114,32 @@ class EntryZone(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class HealthAndGroups(unittest.TestCase):
+    def make(self, n_strong, n_weak, n=400):
+        """n_strong rising stocks (leaders), n_weak flat stocks, plus the benchmark."""
+        frames = {}
+        for i in range(n_strong):
+            frames[f'S{i}'] = cand.daily_frame(candles(list(np.linspace(20, 60 + i, n)), [1_000_000] * n))
+        for i in range(n_weak):
+            frames[f'W{i}'] = cand.daily_frame(candles([30.0 + i * 0.01] * n, [1_000_000] * n))
+        return frames, cand.daily_frame(flat(n))
+
+    def test_leader_share(self):
+        frames, bench = self.make(10, 90)
+        h = cand.market_health(frames, bench, SETTINGS)
+        self.assertFalse(h.empty)
+        last = h.iloc[-1]
+        self.assertEqual(int(last.Tradable), 100)
+        self.assertEqual(int(last.Leaders), 10)              # the rising stocks are the top 10% by RS
+        self.assertAlmostEqual(last.Leader_Share_Pct, 10.0)
+        self.assertLessEqual(len(h), cand.HEALTH_DAYS)
+
+    def test_industry_ranks_and_bottom_flag(self):
+        frames, _ = self.make(5, 5)
+        industries = {**{f'S{i}': 'Up' for i in range(5)}, **{f'W{i}': 'Flat' for i in range(5)}}
+        ranks = cand.industry_ranks(frames, industries)
+        self.assertGreater(ranks['Up'], ranks['Flat'])
+        industries['S0'] = 'Tiny'                             # fewer than 5 members: not ranked
+        self.assertNotIn('Tiny', cand.industry_ranks(frames, industries))

@@ -26,9 +26,23 @@ study, leaders slightly undercutting the 21-day EMA (0-1 ADR below) made
 1.02x, and the middle zone (1-3 ADR above) 0.96x. Undercuts also bring more
 sharp drops: that is what the stop under the level is for.
 
-The CSV lists every stock that passes the stock conditions, so a failed
-market filter shows as Regime_OK = False with Candidate = False instead of
-an empty file. Not a buy list: the entry is a separate decision.
+Market health (research/big_movers/healthgauge.py): the share of tradable
+stocks passing the leader screen, against its median of the previous ~6
+months (126 sessions, rebuilt each day from the price history). On days with
+SPY above its 200-day the screen worked clearly better with the share above
+its median (2022-24 and 2025-26). Columns Leader_Count, Leader_Share_Pct,
+Leader_Median_Pct, Leaders_Above_Median (same on every row); the daily series
+goes to output/market_health.csv.
+
+Group filter (research/big_movers/groups.py, races.py): industries scored on
+0.2 x 1M + 0.4 x 3M + 0.4 x 6M median member return (5+ members), ranked
+0-100. Bottom 20% industries were the one group rule that held in both
+periods; a top industry added nothing. Industry_Rank_Pct, Bottom20_Industry.
+
+Candidate = SPY above its 200-day AND not in a bottom-20% industry. The CSV
+lists every stock that passes the stock conditions, so a failed market or
+group filter shows as Candidate = False instead of a missing row. Not a buy
+list: the entry is a separate decision.
 """
 
 import io
@@ -49,6 +63,9 @@ PRICE_DATA = os.path.join(DIR, "data", "price_history.json")
 RS_SIGNALS = os.path.join(DIR, "output", "rs_signals.csv")
 MARKET_DATA = os.path.join(DIR, "output", "rs_market_data.csv")
 OUTPUT = os.path.join(DIR, "output", "candidates.csv")
+HEALTH_OUTPUT = os.path.join(DIR, "output", "market_health.csv")
+HEALTH_DAYS = 126            # ~6 months of history for the median
+GROUP_EXCLUDE = {"Shell Companies", "n/a", "", None}
 FINRA_URL = "https://cdn.finra.org/equity/otcmarket/biweekly/shrt{d}.csv"
 
 DEFAULTS = {
@@ -69,6 +86,8 @@ COLUMNS = [
     "Pct_From_52W_High", "Above_Rising_SMA50", "Short_Pct_Shares", "Days_To_Cover",
     "SI_Settlement", "Sector", "Industry", "As_Of",
     "Dist_21EMA_ADR", "Zone_21EMA", "Dist_8wEMA_ADR", "Zone_8wEMA", "Shakeout_21EMA",
+    "Industry_Rank_Pct", "Bottom20_Industry",
+    "Leader_Count", "Leader_Share_Pct", "Leader_Median_Pct", "Leaders_Above_Median",
 ]
 
 ZONES = [(-np.inf, -1, "Deeper undercut"), (-1, 0, "Slight undercut"), (0, 1, "Near, just above"),
@@ -156,6 +175,65 @@ def stock_metrics(frame, benchmark, settings):
     }
 
 
+def panel(frames, field):
+    """Ticker -> frame dict to one date x ticker table for one field."""
+    return pd.DataFrame({t: f[field] for t, f in frames.items() if field in f and len(f)}).sort_index()
+
+
+def strength_score(close):
+    """rs_ranking.strength over the whole table: quarter returns over 63/126/189/252 bars,
+    most recent quarter weighted double. Rows with less than a year of data get NaN."""
+    q = [close / close.shift(n * 63 - 1) - 1 for n in (1, 2, 3, 4)]
+    return 0.4 * q[0] + 0.2 * q[1] + 0.2 * q[2] + 0.2 * q[3]
+
+
+def market_health(frames, benchmark, settings, days=HEALTH_DAYS):
+    """Share of tradable stocks passing the leader screen, per session, for the last
+    `days` sessions plus the median that each day is compared with (previous `days`
+    sessions, so the first rows have a short or missing median)."""
+    close, high, low, vol = (panel(frames, f) for f in ("close", "high", "low", "volume"))
+    if close.empty:
+        return pd.DataFrame()
+    rs = strength_score(close).rank(axis=1, pct=True) * 100
+    line = close.div(benchmark["close"].reindex(close.index), axis=0)
+    dots = line.eq(line.rolling(250, min_periods=1).max()) & line.notna()
+    dots20 = dots.astype(float).rolling(20, min_periods=1).sum()
+    hi52 = high.rolling(252, min_periods=1).max()
+    sma50 = close.rolling(50).mean()
+    dvol = (close * vol).rolling(50).mean() / 1e6
+    tradable = (close >= settings["CAND_MIN_PRICE"]) & (dvol >= settings["CAND_MIN_DVOL_M"])
+    leader = (tradable & (rs >= settings["CAND_LEADER_RS"]) & (dots20 >= 1)
+              & (close / hi52 - 1 >= -settings["CAND_LEADER_MAX_FROM_HIGH"] / 100)
+              & (close > sma50) & (sma50 > sma50.shift(10)))
+    out = pd.DataFrame({"Tradable": tradable.sum(axis=1), "Leaders": leader.sum(axis=1)})
+    out = out[rs.notna().sum(axis=1) > 50]                  # sessions with a full year of history
+    out["Leader_Share_Pct"] = out.Leaders / out.Tradable * 100
+    out["Median_Prev_6M_Pct"] = out.Leader_Share_Pct.rolling(days, min_periods=20).median().shift(1)
+    out["Above_Median"] = out.Leader_Share_Pct > out.Median_Prev_6M_Pct
+    out.index.name = "Date"
+    return out.tail(days).round(3)
+
+
+def industry_ranks(frames, industries):
+    """Industry score 0.2 x 1M + 0.4 x 3M + 0.4 x 6M median member return (5+ members),
+    as a 0-100 percentile rank. Returns {industry: rank}."""
+    rows = []
+    for ticker, f in frames.items():
+        ind = industries.get(ticker)
+        c = f["close"].dropna() if "close" in f else pd.Series(dtype=float)
+        if ind in GROUP_EXCLUDE or (isinstance(ind, float) and np.isnan(ind)) or len(c) < 127:
+            continue
+        last = c.iloc[-1]
+        rows.append((ind, last / c.iloc[-22] - 1, last / c.iloc[-64] - 1, last / c.iloc[-127] - 1))
+    if not rows:
+        return {}
+    d = pd.DataFrame(rows, columns=["ind", "m1", "m3", "m6"])
+    g = d.groupby("ind").agg(m1=("m1", "median"), m3=("m3", "median"), m6=("m6", "median"), n=("m1", "size"))
+    g = g[g.n >= 5]
+    score = 0.2 * g.m1 + 0.4 * g.m3 + 0.4 * g.m6
+    return (score.rank(pct=True) * 100).round(1).to_dict()
+
+
 def latest_finra(today=None, days_back=45):
     """Most recent published FINRA short interest file (settlement mid-month / month end)."""
     today = today or date.today()
@@ -193,12 +271,32 @@ def screen(price_data, signals, market, short_interest, settings, benchmark_tick
     signals = signals.copy()
     signals["Percentile"] = pd.to_numeric(signals["Percentile"], errors="coerce")
     shares = pd.to_numeric(market.set_index("Ticker")["SharesOutstanding"], errors="coerce") if len(market) else pd.Series(dtype=float)
+    frames = {}
+    for ticker in signals["Ticker"]:
+        try:
+            frames[ticker] = daily_frame(price_data.get(ticker, {}).get("candles", []))
+        except Exception as exc:
+            print(f"candidates: {ticker} skipped ({exc})")
+    try:
+        health = market_health(frames, benchmark, settings)
+    except Exception as exc:  # the gauge must not sink the screen
+        print(f"candidates: market health skipped ({exc})")
+        health = pd.DataFrame()
+    last = health.iloc[-1] if len(health) else None
+    gauge = {
+        "Leader_Count": int(last.Leaders) if last is not None else None,
+        "Leader_Share_Pct": round(float(last.Leader_Share_Pct), 2) if last is not None else None,
+        "Leader_Median_Pct": round(float(last.Median_Prev_6M_Pct), 2) if last is not None and pd.notna(last.Median_Prev_6M_Pct) else None,
+        "Leaders_Above_Median": bool(last.Above_Median) if last is not None and pd.notna(last.Median_Prev_6M_Pct) else None,
+    }
+    ranks = industry_ranks(frames, dict(zip(signals["Ticker"], signals.get("Industry", pd.Series(index=signals.index)))))
     rows = []
     for info in signals.to_dict("records"):
         ticker = info["Ticker"]
-        candles = price_data.get(ticker, {}).get("candles", [])
+        if ticker not in frames:
+            continue
         try:
-            m = stock_metrics(daily_frame(candles), benchmark, settings)
+            m = stock_metrics(frames[ticker], benchmark, settings)
         except Exception as exc:  # one bad series must not sink the screen
             print(f"candidates: {ticker} skipped ({exc})")
             continue
@@ -219,10 +317,13 @@ def screen(price_data, signals, market, short_interest, settings, benchmark_tick
                         and rs is not None and rs >= settings["CAND_MIN_RS_SHORT"])
         if not (leader or short_ok):
             continue
+        ind_rank = ranks.get(info.get("Industry"))
+        bottom = bool(ind_rank is not None and ind_rank <= 20)
         rows.append({
             "Ticker": ticker,
             "Branch": "Leader + short" if leader and short_ok else ("Leader" if leader else "Short"),
-            "Regime": regime, "Regime_OK": regime_ok, "Candidate": regime_ok,
+            "Regime": regime, "Regime_OK": regime_ok, "Candidate": regime_ok and not bottom,
+            "Industry_Rank_Pct": ind_rank, "Bottom20_Industry": bottom, **gauge,
             "RS_Rating": rs, **m, "Short_Pct_Shares": short_pct,
             "Days_To_Cover": short_interest["Days_To_Cover"].get(ticker) if ticker in short_interest.index else None,
             "SI_Settlement": short_interest["SI_Settlement"].get(ticker) if ticker in short_interest.index else None,
@@ -231,8 +332,9 @@ def screen(price_data, signals, market, short_interest, settings, benchmark_tick
     frame = pd.DataFrame(rows, columns=COLUMNS)
     order = {"Leader + short": 0, "Leader": 1, "Short": 2}
     if not frame.empty:
-        frame = frame.assign(_b=frame.Branch.map(order)).sort_values(["_b", "RS_Rating"], ascending=[True, False]).drop(columns="_b")
-    return frame.reset_index(drop=True), regime
+        frame = (frame.assign(_b=frame.Branch.map(order), _g=frame.Bottom20_Industry.astype(bool))
+                 .sort_values(["_g", "_b", "RS_Rating"], ascending=[True, True, False]).drop(columns=["_b", "_g"]))
+    return frame.reset_index(drop=True), regime, health
 
 
 def main():
@@ -251,8 +353,13 @@ def main():
         regime_ticker = config.get("REFERENCE_TICKER", regime_ticker)
     except FileNotFoundError:
         pass
-    frame, regime = screen(price_data, signals, market, latest_finra(), load_settings(), benchmark, regime_ticker)
+    frame, regime, health = screen(price_data, signals, market, latest_finra(), load_settings(), benchmark, regime_ticker)
     frame.to_csv(OUTPUT, index=False, encoding="utf-8")
+    if len(health):
+        health.to_csv(HEALTH_OUTPUT, encoding="utf-8")
+        h = health.iloc[-1]
+        print(f"✓ market_health.csv: {int(h.Leaders)} leaders ({h.Leader_Share_Pct:.1f}% of tradable), "
+              f"6-month median {h.Median_Prev_6M_Pct:.1f}% -> {'above' if h.Above_Median else 'below'}")
     print(f"✓ candidates.csv: {len(frame)} stocks pass the stock filters; market: {regime}")
     if len(frame):
         print(",".join(frame["Ticker"].astype(str)))
