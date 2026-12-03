@@ -33,7 +33,7 @@ import yfinance as yf
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 START = "2020-05-01"           # 12+ months of history before the first FINRA print
-BENCHMARKS = ["SPY", "^GSPC"]
+BENCHMARKS = ["SPY", "^GSPC", "QQQ", "ONEQ", "^IXIC", "IWM", "RSP"]
 BATCH = 200
 FINRA_URL = "https://cdn.finra.org/equity/otcmarket/biweekly/shrt{d}.csv"
 FINRA_FIRST_MONTH = date(2021, 5, 1)
