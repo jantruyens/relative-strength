@@ -153,3 +153,16 @@ class InsideDay(unittest.TestCase):
         self.assertTrue(m['Inside_Day'])
         m = cand.stock_metrics(cand.daily_frame(trending()), cand.daily_frame(flat()), SETTINGS)
         self.assertFalse(m['Inside_Day'])                    # rising stock: higher highs
+
+
+class LiquidRank(unittest.TestCase):
+    def test_illiquid_members_ignored(self):
+        n = 400
+        frames = {f'L{i}': cand.daily_frame(candles(list(np.linspace(20, 40, n)), [1_000_000] * n)) for i in range(5)}
+        # five illiquid micro-caps crashing in the same industry: must not drag the rank down
+        frames.update({f'M{i}': cand.daily_frame(candles(list(np.linspace(2, 0.5, n)), [1_000] * n)) for i in range(5)})
+        frames.update({f'O{i}': cand.daily_frame(candles([30.0] * n, [1_000_000] * n)) for i in range(5)})
+        ind = {**{f'L{i}': 'Bio' for i in range(5)}, **{f'M{i}': 'Bio' for i in range(5)},
+               **{f'O{i}': 'Flat' for i in range(5)}}
+        ranks = cand.industry_ranks(frames, ind, SETTINGS)
+        self.assertGreater(ranks['Bio'], ranks['Flat'])

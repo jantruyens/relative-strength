@@ -34,10 +34,15 @@ its median (2022-24 and 2025-26). Columns Leader_Count, Leader_Share_Pct,
 Leader_Median_Pct, Leaders_Above_Median (same on every row); the daily series
 goes to output/market_health.csv.
 
-Group filter (research/big_movers/groups.py, races.py): industries scored on
-0.2 x 1M + 0.4 x 3M + 0.4 x 6M median member return (5+ members), ranked
-0-100. Bottom 20% industries were the one group rule that held in both
-periods; a top industry added nothing. Industry_Rank_Pct, Bottom20_Industry.
+Industry rank (research/big_movers/groups.py, races.py): industries scored on
+0.2 x 1M + 0.4 x 3M + 0.4 x 6M median return of their LIQUID members (price
+and dollar volume as the tradable filter; 5+ such members), ranked 0-100.
+Liquid members only, so a giant group full of illiquid micro-caps
+(Biotechnology) isn't dragged down by them. Information only: for RS 90+
+stocks a bottom-20% industry hurt in both periods, but for candidate-screen
+stocks it did not (race test 2026-12-04: +0.27 ADR in a bottom-20% industry
+vs +0.24 elsewhere), so it no longer filters. Industry_Rank_Pct,
+Bottom20_Industry.
 
 Inside_Day (research/big_movers/tightentry_intraday.py): today's high below
 yesterday's and low above yesterday's. On 1-hour bars (2024-2026), a buy-stop
@@ -45,9 +50,9 @@ above the inside-day high with the stop under its low, cancelled if the low
 broke first, made +0.17R per trade after TOB on candidate stocks, against
 +0.08R for buying above yesterday's high (not proven: -0.21R in 2024).
 
-Candidate = SPY above its 200-day AND not in a bottom-20% industry. The CSV
-lists every stock that passes the stock conditions, so a failed market or
-group filter shows as Candidate = False instead of a missing row. Not a buy
+Candidate = SPY above its 200-day. The CSV lists every stock that passes the
+stock conditions, so a failed market filter shows as Candidate = False
+instead of a missing row. Not a buy
 list: the entry is a separate decision.
 """
 
@@ -222,14 +227,18 @@ def market_health(frames, benchmark, settings, days=HEALTH_DAYS):
     return out.tail(days).round(3)
 
 
-def industry_ranks(frames, industries):
-    """Industry score 0.2 x 1M + 0.4 x 3M + 0.4 x 6M median member return (5+ members),
+def industry_ranks(frames, industries, settings=None):
+    """Industry score 0.2 x 1M + 0.4 x 3M + 0.4 x 6M median return of liquid members (5+),
     as a 0-100 percentile rank. Returns {industry: rank}."""
+    settings = settings or DEFAULTS
     rows = []
     for ticker, f in frames.items():
         ind = industries.get(ticker)
         c = f["close"].dropna() if "close" in f else pd.Series(dtype=float)
         if ind in GROUP_EXCLUDE or (isinstance(ind, float) and np.isnan(ind)) or len(c) < 127:
+            continue
+        dvol = (f["close"] * f["volume"]).tail(50).mean() / 1e6 if "volume" in f else np.nan
+        if not (c.iloc[-1] >= settings["CAND_MIN_PRICE"] and dvol >= settings["CAND_MIN_DVOL_M"]):
             continue
         last = c.iloc[-1]
         rows.append((ind, last / c.iloc[-22] - 1, last / c.iloc[-64] - 1, last / c.iloc[-127] - 1))
@@ -297,7 +306,8 @@ def screen(price_data, signals, market, short_interest, settings, benchmark_tick
         "Leader_Median_Pct": round(float(last.Median_Prev_6M_Pct), 2) if last is not None and pd.notna(last.Median_Prev_6M_Pct) else None,
         "Leaders_Above_Median": bool(last.Above_Median) if last is not None and pd.notna(last.Median_Prev_6M_Pct) else None,
     }
-    ranks = industry_ranks(frames, dict(zip(signals["Ticker"], signals.get("Industry", pd.Series(index=signals.index)))))
+    ranks = industry_ranks(frames, dict(zip(signals["Ticker"], signals.get("Industry", pd.Series(index=signals.index)))),
+                           settings)
     rows = []
     for info in signals.to_dict("records"):
         ticker = info["Ticker"]
@@ -330,7 +340,7 @@ def screen(price_data, signals, market, short_interest, settings, benchmark_tick
         rows.append({
             "Ticker": ticker,
             "Branch": "Leader + short" if leader and short_ok else ("Leader" if leader else "Short"),
-            "Regime": regime, "Regime_OK": regime_ok, "Candidate": regime_ok and not bottom,
+            "Regime": regime, "Regime_OK": regime_ok, "Candidate": regime_ok,
             "Industry_Rank_Pct": ind_rank, "Bottom20_Industry": bottom, **gauge,
             "RS_Rating": rs, **m, "Short_Pct_Shares": short_pct,
             "Days_To_Cover": short_interest["Days_To_Cover"].get(ticker) if ticker in short_interest.index else None,
@@ -340,8 +350,7 @@ def screen(price_data, signals, market, short_interest, settings, benchmark_tick
     frame = pd.DataFrame(rows, columns=COLUMNS)
     order = {"Leader + short": 0, "Leader": 1, "Short": 2}
     if not frame.empty:
-        frame = (frame.assign(_b=frame.Branch.map(order), _g=frame.Bottom20_Industry.astype(bool))
-                 .sort_values(["_g", "_b", "RS_Rating"], ascending=[True, True, False]).drop(columns=["_b", "_g"]))
+        frame = frame.assign(_b=frame.Branch.map(order)).sort_values(["_b", "RS_Rating"], ascending=[True, False]).drop(columns="_b")
     return frame.reset_index(drop=True), regime, health
 
 

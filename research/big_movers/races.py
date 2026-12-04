@@ -39,6 +39,7 @@ RACES = {"sym": (3, 3), "r21": (4, 2)}
 COLS = ["date", "ticker", "price", "dollar_vol_50_m", "adr_20", "rs_rating", "pct_from_52w_high", "above_50",
         "sma50_rising", "dots_20", "ep9m_20", "si_pct_shares_approx", "vol_ratio_5_50", "listed_bars",
         "spy_above_200", "ret_1m", "ret_3m", "ret_6m", "industry", "sector"]
+EXTRA_PRINT = os.environ.get("RACES_PRINT_GROUPS") == "1"
 
 
 def race(pos, col, entry, adr, A, up_k, dn_k):
@@ -69,6 +70,11 @@ def main(data_dir, snaps_path, out_dir):
     s["date"] = s.date.astype("datetime64[ns]")
     for gcol in ("industry", "sector"):      # same group ranking as groups.py (all stocks, 5+ members)
         s = s.merge(group_scores(s, gcol).drop(columns="n_groups"), on=["date", gcol], how="left")
+    # Variant: industries ranked on liquid members only (price >= $3, $3M a day), 5+ liquid members.
+    # Big groups full of illiquid micro-caps (Biotechnology) no longer get dragged down by them.
+    liq = group_scores(s[(s.price >= 3) & (s.dollar_vol_50_m >= 3)], "industry")
+    s = s.merge(liq[["date", "industry", "industry_rank"]].rename(columns={"industry_rank": "industry_rank_liq"}),
+                on=["date", "industry"], how="left")
     t = s[(s.price >= 3) & (s.dollar_vol_50_m >= 3)].copy().reset_index(drop=True)
     del s
     dates = pd.DatetimeIndex(np.sort(t.date.unique()))
@@ -203,6 +209,23 @@ def main(data_dir, snaps_path, out_dir):
     add("Group rank + stock", "Candidate screen, other industries", scr & ~top_i & ir.notna())
     add("Group rank + stock", "Candidate screen, top 3 sectors", scr & (sr >= 0.75))
     add("Group rank + stock", "Candidate screen, other sectors", scr & (sr < 0.75))
+    il = t.industry_rank_liq
+    bot_l = il <= 0.2
+    add("Group rank, liquid members", "Top 20% industry (liquid members)", il >= 0.8)
+    add("Group rank, liquid members", "Bottom 20% industry (liquid members)", bot_l)
+    add("Group rank, liquid members", "RS 90+, bottom 20% industry (liquid members)", (t.rs_rating >= 90) & bot_l)
+    add("Group rank, liquid members", "Leader, bottom 20% industry (liquid members)", leader & bot_l)
+    add("Group rank, liquid members", "Candidate screen, bottom 20% industry (all members)", scr & bot_i)
+    add("Group rank, liquid members", "Candidate screen, bottom 20% industry (liquid members)", scr & bot_l)
+    add("Group rank, liquid members", "Candidate screen, not bottom 20% (all members)", scr & ~bot_i & ir.notna())
+    add("Group rank, liquid members", "Candidate screen, not bottom 20% (liquid members)", scr & ~bot_l & il.notna())
+    add("Group rank, liquid members", "Candidate screen, bottom 20% by all members only", scr & bot_i & ~bot_l & il.notna())
+    if EXTRA_PRINT:
+        bio = t[t.industry == "Biotechnology"].groupby("date")[["industry_rank", "industry_rank_liq"]].first()
+        print("Biotech days in bottom 20%: all members", round(float((bio.industry_rank <= 0.2).mean()), 3),
+              "liquid members", round(float((bio.industry_rank_liq <= 0.2).mean()), 3))
+        dd = t.groupby("date")[["industry_rank", "industry_rank_liq"]].corr().xs("industry_rank", level=1).industry_rank_liq
+        print("Rank correlation all vs liquid (median over dates)", round(float(dd.median()), 3))
 
     base = rows[0]
     for row in rows:      # period gains relative to all tradable stocks in the same period (removes the market's own drift)
