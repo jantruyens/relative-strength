@@ -37,7 +37,7 @@ TRAIN_END = "2024-12-31"
 DAYS = 20
 RACES = {"sym": (3, 3), "r21": (4, 2)}
 COLS = ["date", "ticker", "price", "dollar_vol_50_m", "adr_20", "rs_rating", "pct_from_52w_high", "above_50",
-        "sma50_rising", "dots_20", "ep9m_20", "si_pct_shares_approx", "vol_ratio_5_50", "listed_bars",
+        "sma50_rising", "dots_20", "ep9m_20", "ep_rel_20", "si_pct_shares_approx", "vol_ratio_5_50", "listed_bars",
         "spy_above_200", "ret_1m", "ret_3m", "ret_6m", "industry", "sector"]
 EXTRA_PRINT = os.environ.get("RACES_PRINT_GROUPS") == "1"
 
@@ -175,6 +175,24 @@ def main(data_dir, snaps_path, out_dir):
     add("Stock traits", "Candidate screen (leader + 9M EP, or short 10%+ RS 50+)", scr)
     add("Stock traits", "Candidate screen, SPY above 200 + leader count above median", scr & up & lead_hi)
     add("Stock traits", "Leader + 9M EP", leader & ep9)
+    eprel = t.ep_rel_20 >= 1
+    mk = up & lead_hi
+    add("EP type", "Leader, no EP of either kind", leader & ~ep9 & ~eprel)
+    add("EP type", "Leader + 9M EP", leader & ep9)
+    add("EP type", "Leader + relative EP (+4%, 3x avg volume)", leader & eprel)
+    add("EP type", "Leader + relative EP only (no 9M EP)", leader & eprel & ~ep9)
+    add("EP type", "Leader + 9M EP only (no relative EP)", leader & ep9 & ~eprel)
+    add("EP type", "Leader + either EP", leader & (ep9 | eprel))
+    add("EP type", "Leader + 9M EP, good market", leader & ep9 & mk)
+    add("EP type", "Leader + relative EP only, good market", leader & eprel & ~ep9 & mk)
+    add("EP type", "Leader + either EP, good market", leader & (ep9 | eprel) & mk)
+    add("EP type", "Leader + relative EP only, price $20+", leader & eprel & ~ep9 & (t.price >= 20))
+    shares_m = t.dollar_vol_50_m / t.price      # average shares a day, millions (approximate)
+    add("EP type", "Leader, no EP, avg volume 3M+ shares", leader & ~ep9 & ~eprel & (shares_m >= 3))
+    add("EP type", "Leader, no EP, avg volume under 1M shares", leader & ~ep9 & ~eprel & (shares_m < 1))
+    add("EP type", "Leader + relative EP only, avg volume 3M+ shares", leader & eprel & ~ep9 & (shares_m >= 3))
+    add("EP type", "Leader + relative EP only, avg volume under 1M shares", leader & eprel & ~ep9 & (shares_m < 1))
+    add("EP type", "Leader + relative EP only, avg $ volume $20M+", leader & eprel & ~ep9 & (t.dollar_vol_50_m >= 20))
     add("Stock traits", "Short 10%+ of shares, RS 50+", short & (t.rs_rating >= 50))
     add("Stock traits", "Young stocks (under 1 year listed)", young)
     add("Entry type", "Breakout on volume, RS 80+", t.bo & rs80 & (hi >= -0.15))

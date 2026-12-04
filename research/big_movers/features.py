@@ -145,6 +145,11 @@ def build(data_dir):
     ep = (close / close.shift(1) >= 1.04) & (raw_vol > raw_vol.shift(1)) & (raw_vol >= EP_VOL)
     take("ep9m_20", ep.astype(float).rolling(20, min_periods=1).sum().where(close.notna()))
     take("ep9m_252", ep.astype(float).rolling(252, min_periods=1).sum().where(close.notna()))
+    # Relative EP: same +4% day, volume >= 3x its own prior 50-day average (no absolute share floor).
+    # Catches expensive / low-float leaders that can never print 9M shares (e.g. GRDN, ~650k a day).
+    avg50_prev = raw_vol.rolling(50, min_periods=40).mean().shift(1)
+    ep_rel = (close / close.shift(1) >= 1.04) & (raw_vol > raw_vol.shift(1)) & (raw_vol >= 3 * avg50_prev)
+    take("ep_rel_20", ep_rel.astype(float).rolling(20, min_periods=1).sum().where(close.notna()))
 
     shares_now = uni["shares_out_now"].reindex(tickers).to_numpy(dtype="float64")
     feats["mcap_m_approx"] = feats["close_adj"] * shares_now / 1e6
