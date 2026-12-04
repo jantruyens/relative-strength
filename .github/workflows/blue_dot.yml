@@ -63,7 +63,12 @@ jobs:
             echo "No changes to publish."
           else
             git commit -m "Update daily RS rankings and blue-dot signals"
-            git push
+            # Research commits can land on main while this job runs: rebase and retry.
+            for i in 1 2 3; do
+              git pull --rebase -q && git push && break
+              [ "$i" = 3 ] && exit 1
+              sleep 10
+            done
           fi
       - name: Make CSVs available for download
         uses: actions/upload-artifact@v4
@@ -101,5 +106,10 @@ jobs:
             echo "No rotation changes to publish."
           else
             git commit -m "Update sector leadership and industry breadth"
-            git push
+            # Research commits can land on main while this job runs: rebase and retry.
+            for i in 1 2 3; do
+              git pull --rebase -q && git push && break
+              [ "$i" = 3 ] && exit 1
+              sleep 10
+            done
           fi
