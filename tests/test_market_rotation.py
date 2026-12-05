@@ -274,6 +274,51 @@ class LeaderBreadthTests(unittest.TestCase):
         self.assertIsNone(row['Before_Price_20D_Member_Count'])
 
 
+class LeaderHistoryTests(unittest.TestCase):
+    def groups(self,date,counts):
+        return pd.DataFrame([{'Stocks_As_Of':date,'Industry':k,'Leader_Count':v,'Member_Count':10,
+            'Industry_RS_Percentile':50,'Dot_20D_Member_Count':v,'Before_Price_20D_Member_Count':0}
+            for k,v in counts.items()])
+
+    def run_days(self,n):
+        history=None
+        for i,d in enumerate(pd.bdate_range('2026-11-02',periods=n)):
+            out,history=rotation.update_leader_history(self.groups(str(d.date()),{'A':i,'B':1}),history)
+        return out,history
+
+    def test_change_versus_five_and_twenty_recorded_sessions(self):
+        out,history=self.run_days(21)
+        a=out.set_index('Industry').loc['A']
+        self.assertEqual((a.Leader_Count_5D_Ago,a.Leader_Change_5D),(15,5))
+        self.assertEqual((a.Leader_Count_20D_Ago,a.Leader_Change_20D),(0,20))
+        self.assertEqual(out.set_index('Industry').loc['B','Leader_Change_5D'],0)
+        self.assertEqual(len(history),42)
+
+    def test_short_history_gives_unknown_not_zero(self):
+        out,_=self.run_days(3)
+        self.assertTrue(out.Leader_Change_5D.isna().all())
+        self.assertTrue(out.Leader_Change_20D.isna().all())
+
+    def test_rerun_of_same_session_replaces_rows(self):
+        _,history=rotation.update_leader_history(self.groups('2026-12-01',{'A':1}))
+        _,history=rotation.update_leader_history(self.groups('2026-12-01',{'A':4}),history)
+        self.assertEqual(history.Leader_Count.tolist(),[4])
+
+    def test_new_industry_has_unknown_change(self):
+        _,history=self.run_days(6)
+        out,_=rotation.update_leader_history(self.groups('2026-12-31',{'A':9,'New':3}),history)
+        self.assertTrue(pd.isna(out.set_index('Industry').loc['New','Leader_Change_5D']))
+
+    def test_history_is_capped(self):
+        with patch.object(rotation,'HISTORY_SESSIONS',4):
+            _,history=self.run_days(7)
+        self.assertEqual(history.Stocks_As_Of.nunique(),4)
+
+    def test_history_with_missing_columns_is_rejected(self):
+        with self.assertRaises(ValueError):
+            rotation.update_leader_history(self.groups('2026-12-01',{'A':1}),pd.DataFrame({'Industry':['A']}))
+
+
 class IndustryRotationTests(unittest.TestCase):
     def test_member_breadth_not_industry_index_blue_dot(self):
         ind,stocks=industry_inputs()
@@ -372,11 +417,16 @@ class PublishingIntegrationTests(unittest.TestCase):
             if mismatch:
                 self.assertFalse((root/'output/sector_rotation.csv').exists())
                 self.assertFalse((root/'output/industry_rotation.csv').exists())
+                self.assertFalse((root/'output/industry_history.csv').exists())
             else:
                 sectors_out=pd.read_csv(root/'output/sector_rotation.csv',keep_default_na=False)
                 industry_out=pd.read_csv(root/'output/industry_rotation.csv',keep_default_na=False)
                 self.assertEqual(sectors_out.shape,(11,30))
-                self.assertEqual(industry_out.shape,(1,len(rotation.INDUSTRY_COLUMNS)))
+                self.assertEqual(industry_out.shape,(1,len(rotation.INDUSTRY_COLUMNS)+len(rotation.LEADER_CHANGE_COLUMNS)))
+                self.assertEqual(list(industry_out.columns[-4:]),rotation.LEADER_CHANGE_COLUMNS)
+                history_out=pd.read_csv(root/'output/industry_history.csv',keep_default_na=False)
+                self.assertEqual(list(history_out.columns),rotation.HISTORY_COLUMNS)
+                self.assertEqual(len(history_out),1)
                 self.assertEqual(industry_out.loc[0,'Member_Tickers'].split(',')[0],'NA')
                 self.assertEqual(sectors_out.Benchmark_As_Of.iloc[0],latest)
                 self.assertEqual(calls[0]['end'],(pd.Timestamp(latest)+pd.Timedelta(days=1)).date())
