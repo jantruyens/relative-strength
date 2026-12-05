@@ -53,6 +53,15 @@ INDUSTRY_COLUMNS = [
     'Dot_20D_Pct', 'Before_Price_20D_Member_Count', 'Leader_Tickers',
 ]
 LEADER_MIN_RS = 90      # RS rating for a "leader"
+HISTORY_FILE = 'industry_history.csv'
+HISTORY_COLUMNS = [
+    'Stocks_As_Of', 'Industry', 'Leader_Count', 'Member_Count',
+    'Industry_RS_Percentile', 'Dot_20D_Member_Count', 'Before_Price_20D_Member_Count',
+]
+HISTORY_SESSIONS = 260  # about one year of daily snapshots
+LEADER_CHANGE_BARS = (5, 20)  # recorded sessions back: about 1 week and 1 month
+LEADER_CHANGE_COLUMNS = [c for bars in LEADER_CHANGE_BARS
+                         for c in (f'Leader_Count_{bars}D_Ago', f'Leader_Change_{bars}D')]
 RECENT_DOT_BARS = 20    # a dot in the last 20 sessions counts as recent
 SIGNAL_MAP = {
     'Daily_RS_New_High': 'RS_Blue_Dot', 'Daily_RS_Before_Price': 'RS_Before_Price',
@@ -305,6 +314,41 @@ def leader_breadth(members, as_of):
     }
 
 
+def update_leader_history(groups, history=None):
+    """Append today's per-industry leader counts to the history and add the
+    change in leader count versus 5 and 20 recorded sessions ago. A rising
+    count is the earliest sign of a group starting to rotate. Re-running a
+    session replaces that session's rows instead of duplicating them."""
+    current = groups[HISTORY_COLUMNS].copy()
+    current['Stocks_As_Of'] = current['Stocks_As_Of'].astype(str)
+    date = current['Stocks_As_Of'].iloc[0]
+    if history is None or history.empty:
+        past = pd.DataFrame(columns=HISTORY_COLUMNS)
+    else:
+        missing = set(HISTORY_COLUMNS) - set(history.columns)
+        if missing:
+            raise ValueError(f'industry history is missing columns: {sorted(missing)}')
+        past = history[HISTORY_COLUMNS].copy()
+        past['Stocks_As_Of'] = past['Stocks_As_Of'].astype(str)
+        past = past.loc[past['Stocks_As_Of'].ne(date)]
+    prior = sorted(d for d in past['Stocks_As_Of'].unique() if d < date)
+    out = groups.copy()
+    for bars in LEADER_CHANGE_BARS:
+        ago, change = f'Leader_Count_{bars}D_Ago', f'Leader_Change_{bars}D'
+        if len(prior) >= bars:
+            ref = past.loc[past['Stocks_As_Of'].eq(prior[-bars])].set_index('Industry')['Leader_Count']
+            out[ago] = pd.to_numeric(out['Industry'].map(ref), errors='coerce').astype('Int64')
+            out[change] = (pd.to_numeric(out['Leader_Count']).astype('Int64') - out[ago]).astype('Int64')
+        else:
+            out[ago] = pd.Series(pd.NA, index=out.index, dtype='Int64')
+            out[change] = pd.Series(pd.NA, index=out.index, dtype='Int64')
+    combined = pd.concat([past, current], ignore_index=True)
+    keep = sorted(combined['Stocks_As_Of'].unique())[-HISTORY_SESSIONS:]
+    combined = combined.loc[combined['Stocks_As_Of'].isin(keep)]
+    combined = combined.sort_values(['Stocks_As_Of', 'Industry'], kind='stable').reset_index(drop=True)
+    return out, combined
+
+
 def main():
     import yfinance as yf
     # Imported only after the normal stock job has created its input/cache files.
@@ -332,9 +376,14 @@ def main():
     if sectors.Benchmark_As_Of.iloc[0] != groups.Stocks_As_Of.iloc[0]:
         raise ValueError('ETF benchmark and stock snapshots are on different dates; no rotation files published')
     output.mkdir(exist_ok=True)
+    history_path = output/HISTORY_FILE
+    history = (pd.read_csv(history_path, keep_default_na=False, na_values=[''])
+               if history_path.exists() else None)
+    groups, history = update_leader_history(groups, history)
     pending = []
     try:
-        for name, frame in [('sector_rotation.csv', sectors), ('industry_rotation.csv', groups)]:
+        for name, frame in [('sector_rotation.csv', sectors), ('industry_rotation.csv', groups),
+                            (HISTORY_FILE, history)]:
             path = output/name
             temporary = path.with_suffix('.csv.tmp')
             frame.to_csv(temporary, index=False, encoding='utf-8')
