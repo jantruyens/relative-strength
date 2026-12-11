@@ -1,36 +1,38 @@
 Ticker,Gap_Date,Sessions_Ago,Gap_Pct,RVOL,Gap_Day_Volume,Gap_Day_Change_Pct,Close_In_Range,Close_Quality,Held_Gap_Intraday,Pre_Gap_ATR_Ext,Gap_Type,Pre_Gap_Pct_From_52W_High,Pre_Gap_Above_200,Pre_Gap_200_Rising,Gap_Fill_Level,Gap_Filled,Price,Pct_Since_Gap_Close,ATR_Ext_Now,Gaps_In_Window,Sector,Industry,RS_Rating,MarketCap,AvgDollarVol50_M,As_Of
-MBX,2026-12-09,0,39.82,14.03,7756600,64.07,0.94,Strong close,True,-1.28,Breakaway,-32.56,True,True,48.99,False,80.38,0.0,3.91,1,Healthcare,Biotechnology,99,3991370580.7,42.0,2026-12-09
-MOD,2026-12-09,0,23.7,13.14,30909200,22.7,0.0,Faded,True,3.88,Continuation,-36.71,False,False,204.57,False,251.0,0.0,5.92,2,Industrials,Building Products & Equipment,91,13352426418.0,485.1,2026-12-09
-STRF,2026-12-09,0,3.16,8.18,863300,2.37,0.17,Faded,True,-4.02,Bounce,-15.4,False,True,88.25,False,90.34,0.0,-3.12,1,Technology,Software - Application,46,,11.6,2026-12-09
-CHWY,2026-12-09,0,20.08,6.61,48810800,28.25,0.69,OK,True,-0.09,Breakaway,-44.91,False,False,20.57,False,26.38,0.0,4.61,1,Consumer Cyclical,Internet Retail,83,10602840828.619999,174.2,2026-12-09
-AVAV,2026-12-09,0,18.23,6.26,8655900,33.84,0.89,Strong close,True,-1.94,Breakaway,-74.37,False,False,104.64,False,140.05,0.0,2.42,1,Industrials,Aerospace & Defense,29,7117439315.1,182.8,2026-12-09
-NAVN,2026-12-09,0,15.11,4.86,12467800,17.7,0.61,OK,True,2.24,Continuation,-6.9,True,True,28.75,False,33.84,0.0,4.48,1,Technology,Software - Application,99,8812291083.12,72.9,2026-12-09
-DNTH,2026-12-09,0,16.87,4.45,4452400,20.96,0.87,Strong close,True,-0.72,Breakaway,-31.21,False,True,81.09,False,98.09,0.0,1.8,1,Healthcare,Biotechnology,91,5523713920.08,92.1,2026-12-09
-VAC,2026-12-09,0,5.47,3.18,1153500,10.5,0.82,Strong close,True,-0.31,Breakaway,-16.2,True,True,109.19,False,120.66,0.0,2.06,1,Consumer Cyclical,Resorts & Casinos,96,3800541279.3370056,42.1,2026-12-09
-SAIL,2026-12-08,1,7.62,5.21,25866200,11.12,0.71,OK,True,1.33,Breakaway,-15.4,True,True,23.57,False,23.94,-8.59,1.34,1,Technology,Software - Infrastructure,94,13667624494.02,127.6,2026-12-09
-SILC,2026-12-07,2,6.61,4.99,1157100,10.72,0.68,OK,False,0.5,Breakaway,-34.97,True,True,40.97,False,43.09,-5.0,1.04,2,Technology,Communication Equipment,97,247664557.99,10.4,2026-12-09
-KOP,2026-12-07,2,4.81,3.17,580100,1.07,0.21,Faded,False,-5.15,Bounce,-39.73,False,False,31.79,True,31.8,-1.03,-4.15,1,Basic Materials,Specialty Chemicals,35,597725933.4,7.2,2026-12-09
-DOCU,2026-12-04,3,14.3,3.98,10115600,15.07,0.29,Faded,True,0.05,Breakaway,-10.69,True,True,76.72,False,84.32,-4.49,1.27,1,Technology,Software - Application,95,15759614752.64,218.3,2026-12-09
-S,2026-12-04,3,9.89,3.77,41977300,19.98,0.89,Strong close,True,1.78,Breakaway,-3.9,True,True,26.58,False,32.11,0.69,4.06,1,Technology,Software - Infrastructure,98,11139491769.119999,320.6,2026-12-09
-ARQQ,2026-12-03,4,32.39,22.7,8855400,39.12,0.53,OK,True,0.8,Breakaway,-41.02,True,False,18.73,True,18.08,-30.6,0.36,1,Technology,Software - Infrastructure,60,314635590.88,14.1,2026-12-09
-QNT,2026-12-03,4,9.62,4.94,12225300,27.64,0.9,Strong close,True,1.51,Breakaway,-49.31,,,43.99,False,54.97,-2.1,2.8,1,Technology,Software - Application,60,2504189957.75,121.1,2026-12-09
-BIIB,2026-12-03,4,5.87,4.77,5835400,18.71,0.97,Strong close,True,2.18,Continuation,-3.82,True,True,259.67,False,302.15,-1.98,4.19,1,Healthcare,Drug Manufacturers - General,96,44663880379.45,343.3,2026-12-09
-LSCC,2026-12-03,4,13.87,4.66,11131500,18.09,0.34,Faded,True,0.94,Breakaway,-22.35,True,True,121.92,False,139.43,-3.15,2.06,1,Technology,Semiconductors,92,19830528096.13,346.0,2026-12-09
-NTSK,2026-12-03,4,11.26,4.31,29016100,30.76,0.96,Strong close,True,2.93,Continuation,-3.34,True,True,28.32,False,34.33,-7.29,3.64,1,Technology,Software - Infrastructure,99,14026817388.84,201.1,2026-12-09
-SAIC,2026-12-03,4,5.0,4.19,1749100,12.78,0.64,OK,True,2.11,Continuation,-3.29,True,True,150.01,False,162.58,-3.9,2.66,1,Technology,Information Technology Services,95,6823161504.500001,70.1,2026-12-09
-AOUT,2026-12-03,4,11.91,4.05,590900,13.45,0.78,Strong close,True,0.46,Breakaway,-7.69,True,True,18.14,True,17.99,-12.59,0.07,1,Consumer Cyclical,Leisure,97,227055837.74999997,3.0,2026-12-09
-FFIV,2026-12-03,4,7.32,3.44,2852500,18.14,0.83,Strong close,True,-4.73,Bounce,-31.36,False,True,331.72,False,401.31,2.4,0.74,1,Technology,Software - Infrastructure,85,22798822410.0,372.5,2026-12-09
-FIVE,2026-12-03,4,4.71,3.36,3076700,3.24,0.13,Faded,True,-1.91,Breakaway,-21.46,False,True,207.26,True,196.55,-8.14,-2.53,1,Consumer Cyclical,Specialty Retail,45,10820870579.25,218.8,2026-12-09
-IONQ,2026-12-03,4,7.31,3.34,82494300,20.32,0.89,Strong close,True,-1.59,Breakaway,-60.91,False,False,28.79,False,32.17,-7.13,0.13,1,Technology,Computer Hardware,30,14890910594.320002,825.9,2026-12-09
-PANW,2026-12-03,4,10.33,3.02,20055900,14.17,0.58,OK,True,1.6,Breakaway,-6.42,True,True,404.58,False,455.87,-1.31,2.88,1,Technology,Software - Infrastructure,98,374269270000.0,2738.6,2026-12-09
-JEM,2026-12-02,5,51.67,9.09,19261300,127.66,1.0,Strong close,True,7.12,Exhaustion risk,-89.63,True,False,14.03,True,0.61,-98.09,-0.57,1,Consumer Cyclical,Apparel Retail,1,6524158.01,43.5,2026-12-09
-GTLB,2026-12-02,5,22.81,5.84,20109500,12.91,0.48,Faded,True,-1.17,Breakaway,-18.0,True,True,47.57,False,53.12,-1.1,0.6,1,Technology,Software - Infrastructure,96,8850588800.0,192.8,2026-12-09
-YPF,2026-12-01,6,5.8,4.65,6762400,4.17,0.03,Faded,True,-6.54,Bounce,-42.79,False,False,33.11,True,33.32,-3.39,-5.08,2,Energy,Oil & Gas Integrated,26,15157621605.134094,65.7,2026-12-09
-CTRN,2026-12-01,6,7.93,4.36,878900,-7.25,0.1,Faded,False,-1.86,Breakaway,-45.3,False,True,42.62,True,37.66,-4.73,-2.43,1,Consumer Cyclical,Apparel Retail,26,314063574.02,10.5,2026-12-09
-DRUG,2026-12-01,6,20.86,3.61,723100,32.01,0.68,OK,True,-7.51,Bounce,-80.71,False,False,23.87,False,33.07,4.95,-1.38,1,Healthcare,Biotechnology,15,326204497.27,7.6,2026-12-09
-CBRS,2026-12-01,6,16.0,3.07,34283000,17.29,0.29,Faded,True,-2.76,Bounce,-74.23,,,99.56,True,106.02,-9.21,-0.93,1,Technology,Semiconductors,13,25763216651.28,1430.0,2026-12-09
-SLGL,2026-11-30,7,210.2,63.52,2628700,253.85,0.97,Strong close,True,-1.98,Breakaway,-44.08,False,False,54.78,False,212.74,9.75,4.19,1,Healthcare,Biotechnology,99,750971987.26,19.2,2026-12-09
-LIND,2026-11-30,7,24.13,15.12,13603200,24.84,0.61,OK,True,-0.57,Breakaway,-16.37,True,True,32.49,False,40.41,-0.37,3.32,1,Consumer Cyclical,Travel Services,99,2653375395.9599996,58.2,2026-12-09
-SMMT,2026-11-30,7,61.05,9.44,63258900,92.0,0.96,Strong close,True,-3.76,Bounce,-63.63,False,False,10.63,False,25.7,25.92,3.59,1,Healthcare,Biotechnology,96,20553932692.6,157.1,2026-12-09
-XRN,2026-11-30,7,9.78,4.3,748300,14.64,0.43,OK,True,-3.1,Bounce,-27.36,False,False,27.39,False,32.32,2.93,1.39,1,Real Estate,REIT - Healthcare Facilities,48,380188910.10665894,6.4,2026-12-09
-SHAZ,2026-11-30,7,10.65,3.55,8223500,25.12,0.59,OK,True,-4.51,Bounce,-82.27,,,17.28,False,23.95,10.78,-1.06,1,Technology,Information Technology Services,21,921555955.6,69.8,2026-12-09
+FEIM,2026-12-10,0,25.9,4.14,1020000,29.45,0.61,OK,True,-1.34,Breakaway,-32.33,False,True,60.74,False,78.63,0.0,2.2,1,Technology,Communication Equipment,94,886418556.81,17.5,2026-12-10
+MATW,2026-12-10,0,19.44,3.61,2305600,22.58,0.89,Strong close,True,-2.44,Bounce,-43.64,False,False,16.87,False,20.68,0.0,1.62,1,Industrials,Conglomerates,47,645488417.64,12.8,2026-12-10
+MBX,2026-12-09,1,39.82,14.03,7756600,64.07,0.94,Strong close,True,-1.28,Breakaway,-32.56,True,True,48.99,False,82.95,3.2,3.93,1,Healthcare,Biotechnology,99,4118987181.75,45.6,2026-12-10
+MOD,2026-12-09,1,23.7,13.15,30921700,22.7,0.0,Faded,True,3.88,Continuation,-36.71,False,False,204.57,False,253.0,0.8,6.16,2,Industrials,Building Products & Equipment,93,13458820254.0,525.6,2026-12-10
+STRF,2026-12-09,1,3.16,8.18,863300,2.37,0.17,Faded,True,-4.02,Bounce,-15.4,False,True,88.25,False,90.0,-0.38,-3.19,1,Technology,Software - Application,48,,12.3,2026-12-10
+CHWY,2026-12-09,1,20.08,6.61,48858700,28.25,0.69,OK,True,-0.09,Breakaway,-44.91,False,False,20.57,False,25.78,-2.27,3.81,1,Consumer Cyclical,Internet Retail,80,10361684479.220001,180.7,2026-12-10
+AVAV,2026-12-09,1,18.23,6.27,8671400,33.84,0.89,Strong close,True,-1.94,Breakaway,-74.37,False,False,104.64,False,139.84,-0.15,2.38,1,Industrials,Aerospace & Defense,32,7106766967.68,186.3,2026-12-10
+NAVN,2026-12-09,1,15.11,4.86,12467800,17.7,0.61,OK,True,2.24,Continuation,-6.9,True,True,28.75,False,31.49,-6.94,2.91,1,Technology,Software - Application,99,8200326424.57,76.4,2026-12-10
+DNTH,2026-12-09,1,16.87,4.45,4452400,20.96,0.87,Strong close,True,-0.72,Breakaway,-31.21,False,True,81.09,False,94.45,-3.71,1.21,1,Healthcare,Biotechnology,91,5318735648.400001,93.3,2026-12-10
+VAC,2026-12-09,1,5.47,3.18,1153500,10.5,0.82,Strong close,True,-0.31,Breakaway,-16.2,True,True,109.19,False,125.32,3.86,2.96,1,Consumer Cyclical,Resorts & Casinos,97,3800541279.3370056,44.2,2026-12-10
+SAIL,2026-12-08,2,7.62,5.21,25866200,11.12,0.71,OK,True,1.33,Breakaway,-15.4,True,True,23.57,True,23.38,-10.73,1.05,1,Technology,Software - Infrastructure,92,13347913979.539999,129.3,2026-12-10
+SILC,2026-12-07,3,6.61,4.99,1157100,10.72,0.68,OK,False,0.5,Breakaway,-34.97,True,True,40.97,False,42.27,-6.81,0.86,2,Technology,Communication Equipment,97,242951516.97000003,10.8,2026-12-10
+KOP,2026-12-07,3,4.81,3.17,580100,1.07,0.21,Faded,False,-5.15,Bounce,-39.73,False,False,31.79,True,29.93,-6.85,-4.98,1,Basic Materials,Specialty Chemicals,31,562576641.09,7.2,2026-12-10
+DOCU,2026-12-04,4,14.3,3.98,10115600,15.07,0.29,Faded,True,0.05,Breakaway,-10.69,True,True,76.72,False,83.27,-5.68,1.01,1,Technology,Software - Application,95,15563367178.039999,219.6,2026-12-10
+S,2026-12-04,4,9.89,3.77,41977300,19.98,0.89,Strong close,True,1.78,Breakaway,-3.9,True,True,26.58,False,31.92,0.09,4.0,1,Technology,Software - Infrastructure,98,11073577616.640001,322.8,2026-12-10
+ARQQ,2026-12-03,5,32.39,22.7,8855400,39.12,0.53,OK,True,0.8,Breakaway,-41.02,True,False,18.73,True,17.14,-34.2,0.14,1,Technology,Software - Infrastructure,74,298277324.54,14.3,2026-12-10
+QNT,2026-12-03,5,9.62,4.94,12225300,27.64,0.9,Strong close,True,1.51,Breakaway,-49.31,,,43.99,False,51.75,-7.84,2.29,1,Technology,Software - Application,53,2357501006.25,122.4,2026-12-10
+BIIB,2026-12-03,5,5.87,4.77,5835400,18.71,0.97,Strong close,True,2.18,Continuation,-3.82,True,True,259.67,False,301.41,-2.22,4.06,1,Healthcare,Drug Manufacturers - General,96,44554493414.43,342.0,2026-12-10
+LSCC,2026-12-03,5,13.87,4.66,11131500,18.09,0.34,Faded,True,0.94,Breakaway,-22.35,True,True,121.92,False,136.75,-5.01,1.8,1,Technology,Semiconductors,94,19449363244.25,350.3,2026-12-10
+NTSK,2026-12-03,5,11.26,4.31,29016100,30.76,0.96,Strong close,True,2.93,Continuation,-3.34,True,True,28.32,False,34.44,-6.99,3.65,1,Technology,Software - Infrastructure,99,14071762041.119999,206.1,2026-12-10
+SAIC,2026-12-03,5,5.0,4.19,1749100,12.78,0.64,OK,True,2.11,Continuation,-3.29,True,True,150.01,False,164.67,-2.67,2.92,1,Technology,Information Technology Services,96,6910874676.749999,71.2,2026-12-10
+AOUT,2026-12-03,5,11.91,4.05,590900,13.45,0.78,Strong close,True,0.46,Breakaway,-7.69,True,True,18.14,True,16.43,-20.17,-1.11,1,Consumer Cyclical,Leisure,96,207366726.75,3.0,2026-12-10
+FFIV,2026-12-03,5,7.32,3.44,2852500,18.14,0.83,Strong close,True,-4.73,Bounce,-31.36,False,True,331.72,False,387.27,-1.18,0.15,1,Technology,Software - Infrastructure,84,22001195970.0,376.6,2026-12-10
+FIVE,2026-12-03,5,4.71,3.36,3076700,3.24,0.13,Faded,True,-1.91,Breakaway,-21.46,False,True,207.26,True,192.16,-10.19,-2.8,1,Consumer Cyclical,Specialty Retail,45,10579183365.6,218.0,2026-12-10
+IONQ,2026-12-03,5,7.31,3.34,82494300,20.32,0.89,Strong close,True,-1.59,Breakaway,-60.91,False,False,28.79,False,30.02,-13.34,-0.47,1,Technology,Computer Hardware,28,13895714517.92,819.0,2026-12-10
+PANW,2026-12-03,5,10.33,3.02,20055900,14.17,0.58,OK,True,1.6,Breakaway,-6.42,True,True,404.58,False,439.12,-4.93,2.29,1,Technology,Software - Infrastructure,98,360517520000.0,2748.6,2026-12-10
+JEM,2026-12-02,6,51.67,9.09,19261300,127.66,1.0,Strong close,True,7.12,Exhaustion risk,-89.63,True,False,14.03,True,0.71,-97.78,-0.54,1,Consumer Cyclical,Apparel Retail,1,7593692.109999999,43.7,2026-12-10
+GTLB,2026-12-02,6,22.81,5.84,20109500,12.91,0.48,Faded,True,-1.17,Breakaway,-18.0,True,True,47.57,False,50.32,-6.31,-0.21,1,Technology,Software - Infrastructure,96,8384066800.0,191.7,2026-12-10
+YPF,2026-12-01,7,5.8,4.65,6762400,4.17,0.03,Faded,True,-6.54,Bounce,-42.79,False,False,33.11,True,33.35,-3.31,-5.22,2,Energy,Oil & Gas Integrated,28,15157621605.134094,65.2,2026-12-10
+CTRN,2026-12-01,7,7.93,4.36,878900,-7.25,0.1,Faded,False,-1.86,Breakaway,-45.3,False,True,42.62,True,35.52,-10.14,-3.04,1,Consumer Cyclical,Apparel Retail,26,296217157.44,10.4,2026-12-10
+DRUG,2026-12-01,7,20.86,3.61,723100,32.01,0.68,OK,True,-7.51,Bounce,-80.71,False,False,23.87,False,33.97,7.81,-0.94,1,Healthcare,Biotechnology,15,335082152.17,7.8,2026-12-10
+CBRS,2026-12-01,7,16.0,3.07,34283000,17.29,0.29,Faded,True,-2.76,Bounce,-74.23,,,99.56,True,100.69,-13.77,-1.26,1,Technology,Semiconductors,13,24468008721.16,1392.9,2026-12-10
+SLGL,2026-11-30,8,210.2,63.52,2628700,253.85,0.97,Strong close,True,-1.98,Breakaway,-44.08,False,False,54.78,False,200.1,3.23,3.53,1,Healthcare,Biotechnology,99,706352799.9,19.5,2026-12-10
+LIND,2026-11-30,8,24.13,15.12,13603200,24.84,0.61,OK,True,-0.57,Breakaway,-16.37,True,True,32.49,False,40.38,-0.44,3.7,1,Consumer Cyclical,Travel Services,99,2651405555.28,59.7,2026-12-10
+SMMT,2026-11-30,8,61.05,9.44,63258900,92.0,0.96,Strong close,True,-3.76,Bounce,-63.63,False,False,10.63,False,24.77,21.36,3.11,1,Healthcare,Biotechnology,96,19810152248.86,155.6,2026-12-10
+XRN,2026-11-30,8,9.78,4.3,748300,14.64,0.43,OK,True,-3.1,Bounce,-27.36,False,False,27.39,False,32.16,2.42,1.33,1,Real Estate,REIT - Healthcare Facilities,50,380188910.10665894,6.5,2026-12-10
+SHAZ,2026-11-30,8,10.65,3.55,8223500,25.12,0.59,OK,True,-4.51,Bounce,-82.27,,,17.28,False,25.77,19.2,-0.38,1,Technology,Information Technology Services,25,991586512.56,70.4,2026-12-10
