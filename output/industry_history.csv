@@ -1727,3 +1727,147 @@ Stocks_As_Of,Industry,Leader_Count,Member_Count,Industry_RS_Percentile,Dot_20D_M
 2026-12-11,Utilities - Regulated Water,0,12,83,5,5
 2026-12-11,Utilities - Renewable,0,18,14,1,0
 2026-12-11,Waste Management,0,21,12,3,2
+2026-12-15,Advertising Agencies,7,36,56,8,8
+2026-12-15,Aerospace & Defense,4,94,37,7,6
+2026-12-15,Agricultural Inputs,0,13,7,0,0
+2026-12-15,Airlines,2,18,71,2,2
+2026-12-15,Airports & Air Services,0,8,9,0,0
+2026-12-15,Aluminum,0,4,10,0,0
+2026-12-15,Apparel Manufacturing,3,23,81,6,3
+2026-12-15,Apparel Retail,1,32,20,2,2
+2026-12-15,Asset Management,3,483,60,28,27
+2026-12-15,Auto & Truck Dealerships,0,24,31,2,2
+2026-12-15,Auto Manufacturers,0,26,2,1,1
+2026-12-15,Auto Parts,0,55,17,0,0
+2026-12-15,Banks - Diversified,0,20,60,0,0
+2026-12-15,Banks - Regional,4,353,65,87,87
+2026-12-15,Beverages - Brewers,0,7,81,1,1
+2026-12-15,Beverages - Non-Alcoholic,1,17,86,5,5
+2026-12-15,Beverages - Wineries & Distilleries,1,10,11,1,0
+2026-12-15,Biotechnology,49,572,34,58,53
+2026-12-15,Broadcasting,2,15,12,2,2
+2026-12-15,Building Materials,1,17,36,2,0
+2026-12-15,Building Products & Equipment,1,38,53,5,5
+2026-12-15,Business Equipment & Supplies,1,6,22,1,1
+2026-12-15,Capital Markets,1,93,4,2,1
+2026-12-15,Chemicals,1,16,27,1,1
+2026-12-15,Coking Coal,0,5,18,0,0
+2026-12-15,Communication Equipment,3,44,51,3,3
+2026-12-15,Computer Hardware,3,44,46,4,3
+2026-12-15,Confectioners,0,5,26,1,1
+2026-12-15,Conglomerates,2,29,54,5,5
+2026-12-15,Consulting Services,5,23,93,5,4
+2026-12-15,Consumer Electronics,0,19,6,2,2
+2026-12-15,Copper,0,8,40,0,0
+2026-12-15,Credit Services,1,53,41,2,2
+2026-12-15,Department Stores,1,4,83,1,1
+2026-12-15,Diagnostics & Research,10,43,91,13,13
+2026-12-15,Discount Stores,3,9,99,4,3
+2026-12-15,Drug Manufacturers - General,4,20,62,7,7
+2026-12-15,Drug Manufacturers - Specialty & Generic,11,81,61,14,12
+2026-12-15,Education & Training Services,0,44,13,0,0
+2026-12-15,Electrical Equipment & Parts,2,53,5,2,1
+2026-12-15,Electronic Components,1,43,39,1,1
+2026-12-15,Electronic Gaming & Multimedia,3,21,63,3,3
+2026-12-15,Electronics & Computer Distribution,2,9,99,2,2
+2026-12-15,Engineering & Construction,2,51,25,3,3
+2026-12-15,Entertainment,11,45,79,17,17
+2026-12-15,Farm & Heavy Construction Machinery,1,25,35,2,2
+2026-12-15,Farm Products,0,25,24,1,1
+2026-12-15,Financial Conglomerates,1,8,19,2,1
+2026-12-15,Financial Data & Stock Exchanges,2,14,90,5,5
+2026-12-15,Food Distribution,3,11,52,4,4
+2026-12-15,Footwear & Accessories,3,14,74,4,4
+2026-12-15,"Furnishings, Fixtures & Appliances",2,28,83,4,4
+2026-12-15,Gambling,0,14,3,1,1
+2026-12-15,Gold,0,54,18,0,0
+2026-12-15,Grocery Stores,0,13,34,1,1
+2026-12-15,Health Information Services,5,41,69,6,6
+2026-12-15,Healthcare Plans,1,11,94,1,1
+2026-12-15,Home Improvement Retail,0,5,55,0,0
+2026-12-15,Household & Personal Products,6,29,97,11,10
+2026-12-15,Industrial Distribution,1,23,75,3,3
+2026-12-15,Information Technology Services,8,77,42,8,8
+2026-12-15,Insurance - Diversified,1,11,72,2,2
+2026-12-15,Insurance - Life,0,22,48,4,4
+2026-12-15,Insurance - Property & Casualty,6,45,97,22,21
+2026-12-15,Insurance - Reinsurance,0,8,57,5,5
+2026-12-15,Insurance - Specialty,0,15,47,0,0
+2026-12-15,Insurance Brokers,4,21,93,7,6
+2026-12-15,Integrated Freight & Logistics,2,32,29,4,4
+2026-12-15,Internet Content & Information,5,71,30,8,8
+2026-12-15,Internet Retail,1,39,21,2,1
+2026-12-15,Leisure,6,30,73,7,7
+2026-12-15,Lodging,0,11,95,6,6
+2026-12-15,Lumber & Wood Production,0,6,37,0,0
+2026-12-15,Luxury Goods,1,11,65,1,0
+2026-12-15,Marine Shipping,4,37,72,6,6
+2026-12-15,Medical Care Facilities,10,48,88,13,12
+2026-12-15,Medical Devices,17,136,44,20,18
+2026-12-15,Medical Distribution,1,9,46,3,3
+2026-12-15,Medical Instruments & Supplies,7,49,80,12,11
+2026-12-15,Metal Fabrication,0,17,53,1,1
+2026-12-15,Mortgage Finance,0,13,6,0,0
+2026-12-15,Oil & Gas Drilling,0,9,45,0,0
+2026-12-15,Oil & Gas E&P,2,78,50,3,3
+2026-12-15,Oil & Gas Equipment & Services,0,49,30,0,0
+2026-12-15,Oil & Gas Integrated,0,19,48,0,0
+2026-12-15,Oil & Gas Midstream,4,60,84,7,7
+2026-12-15,Oil & Gas Refining & Marketing,0,18,67,1,0
+2026-12-15,Other Industrial Metals & Mining,0,51,0,0,0
+2026-12-15,Other Precious Metals & Mining,0,15,4,0,0
+2026-12-15,Packaged Foods,0,62,32,7,5
+2026-12-15,Packaging & Containers,0,22,59,2,2
+2026-12-15,Paper & Paper Products,0,4,27,0,0
+2026-12-15,Personal Services,0,13,20,0,0
+2026-12-15,Pharmaceutical Retailers,0,5,2,0,0
+2026-12-15,Pollution & Treatment Controls,1,19,9,1,1
+2026-12-15,Publishing,0,9,66,2,2
+2026-12-15,REIT - Diversified,0,19,33,0,0
+2026-12-15,REIT - Healthcare Facilities,1,17,90,7,7
+2026-12-15,REIT - Hotel & Motel,10,14,98,11,11
+2026-12-15,REIT - Industrial,0,14,85,5,5
+2026-12-15,REIT - Mortgage,0,46,23,0,0
+2026-12-15,REIT - Office,0,22,74,1,1
+2026-12-15,REIT - Residential,0,20,67,2,2
+2026-12-15,REIT - Retail,1,29,79,5,5
+2026-12-15,REIT - Specialty,1,21,55,1,1
+2026-12-15,Railroads,0,12,89,4,3
+2026-12-15,Real Estate - Development,0,13,8,0,0
+2026-12-15,Real Estate - Diversified,0,2,88,0,0
+2026-12-15,Real Estate Services,1,46,15,2,2
+2026-12-15,Recreational Vehicles,1,17,23,1,1
+2026-12-15,Rental & Leasing Services,4,18,95,7,7
+2026-12-15,Residential Construction,0,18,41,0,0
+2026-12-15,Resorts & Casinos,1,17,44,1,1
+2026-12-15,Restaurants,6,50,78,11,10
+2026-12-15,Scientific & Technical Instruments,2,33,39,3,3
+2026-12-15,Security & Protection Services,4,21,43,5,4
+2026-12-15,Semiconductor Equipment & Materials,0,31,16,0,0
+2026-12-15,Semiconductors,2,67,58,2,2
+2026-12-15,Shell Companies,2,433,87,7,4
+2026-12-15,Silver,0,7,25,0,0
+2026-12-15,Software - Application,29,217,49,33,31
+2026-12-15,Software - Infrastructure,30,172,51,34,31
+2026-12-15,Solar,0,20,1,0,0
+2026-12-15,Specialty Business Services,2,42,62,6,4
+2026-12-15,Specialty Chemicals,1,61,58,5,5
+2026-12-15,Specialty Industrial Machinery,0,74,32,5,5
+2026-12-15,Specialty Retail,3,39,67,7,6
+2026-12-15,Staffing & Employment Services,0,19,82,1,1
+2026-12-15,Steel,0,21,76,1,1
+2026-12-15,Telecom Services,4,56,64,6,6
+2026-12-15,Textile Manufacturing,0,5,16,0,0
+2026-12-15,Thermal Coal,0,5,38,0,0
+2026-12-15,Tobacco,0,11,13,1,1
+2026-12-15,Tools & Accessories,1,11,70,2,2
+2026-12-15,Travel Services,2,17,76,4,4
+2026-12-15,Trucking,2,16,96,2,2
+2026-12-15,Uranium,0,13,0,0,0
+2026-12-15,Utilities - Diversified,1,5,92,1,1
+2026-12-15,Utilities - Independent Power Producers,0,10,14,1,1
+2026-12-15,Utilities - Regulated Electric,1,42,69,3,3
+2026-12-15,Utilities - Regulated Gas,0,14,77,1,1
+2026-12-15,Utilities - Regulated Water,0,12,86,5,5
+2026-12-15,Utilities - Renewable,0,17,28,3,2
+2026-12-15,Waste Management,0,21,11,2,2
